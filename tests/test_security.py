@@ -45,7 +45,7 @@ class FakeOpener:
 class HostIsPublic(unittest.TestCase):
     def test_private_and_special_addresses(self):
         for ip in ("127.0.0.1", "10.1.2.3", "192.168.0.1", "172.17.0.1", "169.254.169.254",
-                   "0.0.0.0", "::1", "fe80::1", "100.64.0.1"):
+                   "0.0.0.0", "::1", "fe80::1", "100.64.0.1", "::ffff:127.0.0.1", "fc00::1"):
             with mock.patch.object(s.socket, "getaddrinfo", return_value=addrinfo(ip)):
                 self.assertFalse(s._host_is_public("h.example"), ip)
 
@@ -63,18 +63,122 @@ class HostIsPublic(unittest.TestCase):
             self.assertFalse(s._host_is_public("h.example"))
 
 
-class FetchArticle(unittest.TestCase):
-    def fetch(self, url, opener, public=True):
-        with mock.patch.object(s.urllib.request, "build_opener", return_value=opener), \
-                mock.patch.object(s, "_host_is_public", return_value=public) as hp:
-            return s._fetch_article(url), hp
+PUBLIC = "93.184.216.34"
 
-    def test_private_first_hop_never_requested(self):
-        opener = FakeOpener()
-        res, hp = self.fetch("https://internal.example:8443/x", opener, public=False)
-        self.assertEqual(res, {"ok": False, "reason": "private-host"})
-        self.assertEqual(opener.opened, [])
-        hp.assert_called_with("internal.example")  # hostname, without the port
+
+class PinnedConnect(unittest.TestCase):
+    """_connect_public: one lookup, checked, and the socket goes to exactly
+    the address that was checked."""
+
+    def connect(self, answers, connect_errors=()):
+        sockets = []
+        errors = list(connect_errors)  # raised by the 1st, 2nd... socket's connect
+
+        def make_socket(*a):
+            sk = mock.Mock()
+            if errors:
+                sk.connect.side_effect = errors.pop(0)
+            sockets.append(sk)
+            return sk
+
+        with mock.patch.object(s.socket, "getaddrinfo", side_effect=answers) as gai, \
+                mock.patch.object(s.socket, "socket", side_effect=make_socket):
+            try:
+                result = s._connect_public("host.example", 443, 5)
+            except OSError as exc:
+                result = exc
+        return result, gai, sockets
+
+    def test_connects_to_checked_address(self):
+        sock, gai, sockets = self.connect([addrinfo(PUBLIC)])
+        self.assertIs(sock, sockets[0])
+        sock.connect.assert_called_once_with((PUBLIC, 0))
+        sock.settimeout.assert_called_once_with(5)
+        gai.assert_called_once_with("host.example", 443, type=socket.SOCK_STREAM)
+
+    def test_dns_rebinding(self):
+        # a hostile DNS server answers public, then loopback: only the first
+        # answer is ever used, because nothing looks the name up a second time
+        sock, gai, sockets = self.connect([addrinfo(PUBLIC), addrinfo("127.0.0.1")])
+        self.assertEqual(gai.call_count, 1)
+        self.assertEqual([c.args[0] for sk in sockets for c in sk.connect.call_args_list], [(PUBLIC, 0)])
+
+    def test_private_refused_before_any_socket(self):
+        err, _, sockets = self.connect([addrinfo("127.0.0.1")])
+        self.assertIsInstance(err, s._PrivateHost)
+        self.assertEqual(sockets, [])
+
+    def test_mixed_answer_refused(self):
+        err, _, sockets = self.connect([addrinfo(PUBLIC, "10.0.0.1")])
+        self.assertIsInstance(err, s._PrivateHost)
+        self.assertEqual(sockets, [])
+
+    def test_tries_next_checked_address(self):
+        sock, _, sockets = self.connect([addrinfo(PUBLIC, "93.184.216.35")],
+                                        connect_errors=[ConnectionRefusedError()])
+        self.assertEqual(len(sockets), 2)
+        sockets[0].close.assert_called_once()
+        self.assertIs(sock, sockets[1])
+
+    def test_lookup_failure_is_not_private(self):
+        err, _, _ = self.connect(socket.gaierror("no such host"))
+        self.assertIsInstance(err, socket.gaierror)
+        self.assertNotIsInstance(err, s._PrivateHost)
+
+    def test_tls_verifies_the_hostname(self):
+        ctx = mock.Mock()
+        conn = s._PinnedHTTPSConnection("host.example", 443, timeout=5, context=ctx)
+        raw = object()
+        with mock.patch.object(s, "_connect_public", return_value=raw) as cp:
+            conn.connect()
+        cp.assert_called_once_with("host.example", 443, 5)
+        ctx.wrap_socket.assert_called_once_with(raw, server_hostname="host.example")
+        self.assertIs(conn.sock, ctx.wrap_socket.return_value)
+
+
+class ReaderOpener(unittest.TestCase):
+    def test_handlers(self):
+        opener = s._reader_opener()
+        kinds = [type(h) for h in opener.handlers]
+        self.assertIn(s._PinnedHTTPSHandler, kinds)
+        self.assertIn(s._SafeRedirect, kinds)
+        # the stock HTTPS handler (which resolves again) must be replaced
+        self.assertNotIn(s.urllib.request.HTTPSHandler, kinds)
+        # ProxyHandler({}) replaces the default env-reading one and, having no
+        # proxies, is left out of the opener altogether
+        with mock.patch.dict(s.os.environ, {"HTTPS_PROXY": "http://proxy.example:3128"}):
+            opener = s._reader_opener()
+        proxies = [h for h in opener.handlers if isinstance(h, s.urllib.request.ProxyHandler)]
+        self.assertEqual(proxies, [])
+
+    def test_real_opener_never_reaches_a_local_service(self):
+        """End to end through _fetch_article with the real opener: a service
+        listening on loopback sees no connection, even with a proxy set."""
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(0.3)
+        port = listener.getsockname()[1]
+        try:
+            with mock.patch.dict(s.os.environ, {"HTTPS_PROXY": "http://127.0.0.1:%d" % port,
+                                                "https_proxy": "http://127.0.0.1:%d" % port}):
+                for url in ("https://localhost:%d/x" % port, "https://127.0.0.1:%d/x" % port):
+                    self.assertEqual(s._fetch_article(url), {"ok": False, "reason": "private-host"}, url)
+            with self.assertRaises(socket.timeout):
+                listener.accept()
+        finally:
+            listener.close()
+
+    def test_rebinding_through_fetch_article(self):
+        with mock.patch.object(s.socket, "getaddrinfo", return_value=addrinfo(PUBLIC, "127.0.0.1")):
+            self.assertEqual(s._fetch_article("https://rebind.example/x"),
+                             {"ok": False, "reason": "private-host"})
+
+
+class FetchArticle(unittest.TestCase):
+    def fetch(self, url, opener):
+        with mock.patch.object(s, "_reader_opener", return_value=opener):
+            return s._fetch_article(url), None
 
     def test_gzip_bomb_rejected(self):
         bomb = gzip.compress(b"<html>" + b"\0" * (s.MAX_BYTES * 4))
@@ -114,10 +218,9 @@ class SafeRedirect(unittest.TestCase):
         T.write_edition({"sections": [{"items": [{"link": "https://a.example/1"}]}]})
         self.handler = s._SafeRedirect()
 
-    def redirect(self, newurl, public=True):
-        with mock.patch.object(s, "_host_is_public", return_value=public):
-            req = s.urllib.request.Request("https://a.example/1")
-            return self.handler.redirect_request(req, None, 302, "Found", {}, newurl)
+    def redirect(self, newurl):
+        req = s.urllib.request.Request("https://a.example/1")
+        return self.handler.redirect_request(req, None, 302, "Found", {}, newurl)
 
     def test_same_host_allowed(self):
         self.assertEqual(self.redirect("https://a.example/2").full_url, "https://a.example/2")
@@ -130,9 +233,6 @@ class SafeRedirect(unittest.TestCase):
         with self.assertRaises(s.urllib.error.HTTPError):
             self.redirect("http://a.example/2")
 
-    def test_private_resolution_refused(self):
-        with self.assertRaises(s.urllib.error.HTTPError):
-            self.redirect("https://a.example/2", public=False)
 
 
 class EditionAllowlist(unittest.TestCase):

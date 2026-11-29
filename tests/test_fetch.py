@@ -110,6 +110,40 @@ class Links(unittest.TestCase):
         self.assertEqual([i["reader"] for i in items], [True, False])
 
 
+class Catalog(unittest.TestCase):
+    def test_ids_unique_and_defaults_exist(self):
+        countries = [c[0] for c in nf.COUNTRIES]
+        sports = [sp[0] for sp in nf.SPORTS]
+        self.assertEqual(len(set(countries)), len(countries))
+        self.assertEqual(len(set(sports)), len(sports))
+        self.assertLessEqual(set(nf.DEFAULT_COUNTRIES), set(countries))
+        self.assertLessEqual(set(nf.DEFAULT_SPORTS), set(sports))
+        # a country desk must not clash with a fixed desk
+        fixed = {s[0] for s in nf.DEFAULT_SECTIONS} - set(nf.DEFAULT_COUNTRIES)
+        self.assertFalse(fixed & set(countries))
+
+    def test_sport_feeds_can_share_one_desk(self):
+        feeds = [f for _, _, fs in nf.SPORTS for f in fs]
+        self.assertEqual(len({f[0].lower() for f in feeds}), len(feeds), "names clash")
+        self.assertEqual(len({f[1] for f in feeds}), len(feeds), "URLs repeat")
+
+    def test_default_sport_desk_has_the_default_sports(self):
+        desk = next(s for s in nf.DEFAULT_SECTIONS if s[0] == nf.SPORT_DESK[0])
+        want = [f for spid, _, fs in nf.SPORTS if spid in nf.DEFAULT_SPORTS for f in fs]
+        self.assertEqual(desk[3], want)
+
+    def test_feeds_are_https(self):
+        cat = nf.catalog_json()
+        urls = [f["url"] for c in cat["countries"] + cat["sports"] for f in c["feeds"]]
+        urls += [f[1] for s in nf.DEFAULT_SECTIONS for f in s[3]]
+        self.assertTrue(all(u.startswith("https://") for u in urls))
+
+    def test_settings_view_offers_catalog(self):
+        view = T.server._settings_view()
+        self.assertEqual([c["id"] for c in view["catalog"]["countries"]], [c[0] for c in nf.COUNTRIES])
+        self.assertEqual(view["catalog"]["sport_desk"]["id"], "sport")
+
+
 class CleanSummary(unittest.TestCase):
     def test_too_short_is_dropped(self):
         self.assertEqual(nf.clean_summary("Short.", "Title"), "")

@@ -37,6 +37,14 @@ class ValidateSections(unittest.TestCase):
     def test_built_in_feeds_are_valid(self):
         self.assertValid(T.fetcher.sections_to_json(T.fetcher.DEFAULT_SECTIONS))
 
+    def test_every_catalog_pick_is_valid(self):
+        # every country desk and the Sport desk with every sport ticked
+        nf = T.fetcher
+        everything = ([nf.sections_to_json(nf.DEFAULT_SECTIONS)[0]]
+                      + nf.sections_to_json(nf._country_desks([c[0] for c in nf.COUNTRIES]))
+                      + nf.sections_to_json([nf._sport_desk([sp[0] for sp in nf.SPORTS])]))
+        self.assertValid(everything)
+
     def test_good_section(self):
         self.assertEqual(self.assertValid([section()]), [GOOD])
 

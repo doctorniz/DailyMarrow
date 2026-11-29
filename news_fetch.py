@@ -35,25 +35,129 @@ YT = "https://www.youtube.com/feeds/videos.xml?channel_id="
 # 2026 ("no replacement" outside moderated communities), so the r/* sections
 # and multireddit sources are gone; selfh.st covers the homelab beat instead.
 
+# Country desks the settings page can switch on and off. Each one is its own
+# desk on the front page. (id, title, [(source label, url, max_age_hours), ...], cap)
+COUNTRIES = [
+    ("australia", "Australia", [
+        ("ABC News",        "https://www.abc.net.au/news/feed/51120/rss.xml",   36),
+        ("Guardian AU",     "https://www.theguardian.com/australia-news/rss",   36),
+        ("Sydney Morning Herald", "https://www.smh.com.au/rss/feed.xml",        36),
+        ("SBS News",        "https://www.sbs.com.au/news/topic/australia/feed", 36),
+        ("Brisbane Times",  "https://www.brisbanetimes.com.au/rss/feed.xml",    48),
+    ], 11),
+    ("uk", "United Kingdom", [
+        ("BBC UK",          "https://feeds.bbci.co.uk/news/uk/rss.xml",       36),
+        ("Guardian UK",     "https://www.theguardian.com/uk-news/rss",        36),
+        ("Sky News",        "https://feeds.skynews.com/feeds/rss/uk.xml",     36),
+        ("BBC Politics",    "https://feeds.bbci.co.uk/news/politics/rss.xml", 48),
+        ("Guardian UK Pol", "https://www.theguardian.com/politics/rss",       48),
+    ], 11),
+    ("us", "United States", [
+        ("NYT US",          "https://rss.nytimes.com/services/xml/rss/nyt/US.xml", 36),
+        ("NPR",             "https://feeds.npr.org/1001/rss.xml",                  36),
+        ("Guardian US",     "https://www.theguardian.com/us-news/rss",             36),
+        ("Politico",        "https://rss.politico.com/politics-news.xml",          36),
+    ], 11),
+    ("canada", "Canada", [
+        ("CBC News",        "https://www.cbc.ca/webfeed/rss/rss-canada", 36),
+        ("Globe and Mail",  "https://www.theglobeandmail.com/arc/outboundfeeds/rss/category/canada/", 36),
+        ("Global News",     "https://globalnews.ca/canada/feed/",        36),
+    ], 10),
+    ("india", "India", [
+        ("The Hindu",       "https://www.thehindu.com/news/national/feeder/default.rss", 36),
+        ("Indian Express",  "https://indianexpress.com/section/india/feed/",             36),
+        ("NDTV",            "https://feeds.feedburner.com/ndtvnews-india-news",          36),
+    ], 10),
+    ("nz", "New Zealand", [
+        ("RNZ",             "https://www.rnz.co.nz/rss/national.xml", 48),
+        ("NZ Herald",       "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/nz/?outputType=xml", 48),
+        ("Stuff",           "https://www.stuff.co.nz/rss",            48),
+    ], 10),
+    ("ireland", "Ireland", [
+        ("RTÉ News",        "https://www.rte.ie/feeds/rss/?index=/news/", 48),
+        ("Irish Times",     "https://www.irishtimes.com/arc/outboundfeeds/rss/category/ireland/", 48),
+    ], 10),
+]
+
+# Sports the settings page can switch on and off. They all feed the one Sport
+# desk. (id, title, [(source label, url, max_age_hours), ...])
+_BBC_SPORT = "https://feeds.bbci.co.uk/sport/%s/rss.xml"
+_GU_SPORT = "https://www.theguardian.com/sport/%s/rss"
+_CBS = "https://www.cbssports.com/rss/headlines/%s/"
+SPORTS = [
+    ("football", "Football", [
+        ("BBC Football",      _BBC_SPORT % "football", 36),
+        ("Guardian Football", "https://www.theguardian.com/football/rss", 36)]),
+    ("cricket", "Cricket", [
+        ("BBC Cricket",       _BBC_SPORT % "cricket", 48),
+        ("Guardian Cricket",  _GU_SPORT % "cricket", 48),
+        ("ESPNcricinfo",      "https://www.espncricinfo.com/rss/content/story/feeds/0.xml", 36)]),
+    ("rugby-union", "Rugby union", [
+        ("BBC Rugby Union",   _BBC_SPORT % "rugby-union", 48),
+        ("Guardian Rugby Union", _GU_SPORT % "rugby-union", 48)]),
+    ("rugby-league", "Rugby league", [
+        ("BBC Rugby League",  _BBC_SPORT % "rugby-league", 48),
+        ("Guardian Rugby League", _GU_SPORT % "rugbyleague", 48)]),
+    ("afl", "AFL", [
+        ("Guardian AFL",      _GU_SPORT % "afl", 72)]),
+    ("tennis", "Tennis", [
+        ("BBC Tennis",        _BBC_SPORT % "tennis", 48),
+        ("Guardian Tennis",   _GU_SPORT % "tennis", 48)]),
+    ("formula-1", "Formula 1", [
+        ("BBC F1",            _BBC_SPORT % "formula1", 48),
+        ("Guardian F1",       _GU_SPORT % "formulaone", 48),
+        ("Autosport F1",      "https://www.autosport.com/rss/f1/news/", 48)]),
+    ("golf", "Golf", [
+        ("BBC Golf",          _BBC_SPORT % "golf", 48),
+        ("Guardian Golf",     _GU_SPORT % "golf", 48)]),
+    ("cycling", "Cycling", [
+        ("BBC Cycling",       _BBC_SPORT % "cycling", 72),
+        ("Guardian Cycling",  _GU_SPORT % "cycling", 72)]),
+    ("combat", "Boxing & MMA", [
+        ("BBC Boxing",        _BBC_SPORT % "boxing", 72),
+        ("Guardian Boxing",   _GU_SPORT % "boxing", 72),
+        ("Guardian MMA",      _GU_SPORT % "mma", 72)]),
+    ("nba", "Basketball (NBA)", [
+        ("CBS Sports NBA",    _CBS % "nba", 36),
+        ("Guardian NBA",      _GU_SPORT % "nba", 48)]),
+    ("nfl", "American football (NFL)", [
+        ("CBS Sports NFL",    _CBS % "nfl", 36),
+        ("Guardian NFL",      _GU_SPORT % "nfl", 48)]),
+    ("mlb", "Baseball (MLB)", [
+        ("CBS Sports MLB",    _CBS % "mlb", 48),
+        ("Guardian MLB",      _GU_SPORT % "mlb", 72)]),
+    ("nhl", "Ice hockey (NHL)", [
+        ("Yahoo Sports NHL",  "https://sports.yahoo.com/nhl/rss/", 48)]),
+]
+SPORT_DESK = ("sport", "Sport", 14)    # id, title, cap
+
+DEFAULT_COUNTRIES = ("australia", "uk", "us")
+DEFAULT_SPORTS = ("football", "cricket", "rugby-union", "tennis", "formula-1")
+
+
+def _country_desks(ids):
+    return [(cid, title, "news", feeds, cap) for cid, title, feeds, cap in COUNTRIES if cid in ids]
+
+
+def _sport_desk(ids):
+    sid, title, cap = SPORT_DESK
+    return (sid, title, "news", [f for spid, _, feeds in SPORTS if spid in ids for f in feeds], cap)
+
+
 # Built-in feed list, used until feeds are saved from the settings page.
 # (section id, title, kind, [(source label, url, max_age_hours), ...], cap)
 DEFAULT_SECTIONS = [
     ("world", "World", "news", [
-        ("BBC World",       "https://feeds.bbci.co.uk/news/world/rss.xml",                 36),
-        ("Guardian World",  "https://www.theguardian.com/world/rss",                       36),
-        ("NYT World",       "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",      36),
-        ("Politico",        "https://rss.politico.com/politics-news.xml",                  36),
+        ("BBC World",       "https://feeds.bbci.co.uk/news/world/rss.xml",            36),
+        ("Guardian World",  "https://www.theguardian.com/world/rss",                  36),
+        ("NYT World",       "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", 36),
     ], 11),
-    ("australia", "Australia", "news", [
-        ("ABC News",        "https://www.abc.net.au/news/feed/51120/rss.xml", 36),
-        ("Guardian AU",     "https://www.theguardian.com/australia-news/rss", 36),
-        ("Brisbane Times",  "https://www.brisbanetimes.com.au/rss/feed.xml",  48),
-    ], 11),
-    ("ukeu", "Europe", "news", [
-        ("BBC Politics",    "https://feeds.bbci.co.uk/news/politics/rss.xml", 48),
-        ("Guardian UK Pol", "https://www.theguardian.com/politics/rss",       48),
-        ("Politico EU",     "https://www.politico.eu/feed/",                  48),
-        ("DW Europe",       "https://rss.dw.com/rdf/rss-en-eu",               48),
+    *_country_desks(DEFAULT_COUNTRIES),
+    ("europe", "Europe", "news", [
+        ("Guardian Europe", "https://www.theguardian.com/world/europe-news/rss",  48),
+        ("Politico EU",     "https://www.politico.eu/feed/",                     48),
+        ("DW Europe",       "https://rss.dw.com/rdf/rss-en-eu",                  48),
+        ("Euronews",        "https://www.euronews.com/rss?level=theme&name=news", 48),
     ], 10),
     ("mideast", "Middle East", "news", [
         ("Guardian ME",     "https://www.theguardian.com/world/middleeast/rss", 48),
@@ -63,20 +167,37 @@ DEFAULT_SECTIONS = [
     ("asia", "Asia", "news", [
         ("CNA",             "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml", 48),
         ("Straits Times",   "https://www.straitstimes.com/news/singapore/rss.xml",                  48),
-    ], 8),
+        ("SCMP",            "https://www.scmp.com/rss/2/feed",                                      48),
+        ("Japan Times",     "https://www.japantimes.co.jp/feed/",                                   48),
+    ], 10),
     ("tech", "Tech", "news", [
-        ("The Verge",       "https://www.theverge.com/rss/index.xml",                        48),
-        ("Ars Technica",    "https://feeds.arstechnica.com/arstechnica/index",               48),
-        ("TechCrunch AI",   "https://techcrunch.com/category/artificial-intelligence/feed/", 60),
-        ("Hacker News",     "https://hnrss.org/frontpage",                                   24),
-        ("Self-Hosted",     "https://selfh.st/rss/",                                         24 * 30),
+        ("The Verge",       "https://www.theverge.com/rss/index.xml",           48),
+        ("Ars Technica",    "https://feeds.arstechnica.com/arstechnica/index",  48),
+        ("Wired",           "https://www.wired.com/feed/rss",                   48),
+        ("TechCrunch",      "https://techcrunch.com/feed/",                     48),
+        ("Engadget",        "https://www.engadget.com/rss.xml",                 48),
+        ("BBC Technology",  "https://feeds.bbci.co.uk/news/technology/rss.xml", 48),
+        ("Guardian Tech",   "https://www.theguardian.com/uk/technology/rss",    48),
+        ("MIT Tech Review", "https://www.technologyreview.com/feed/",           96),
+        ("Hacker News",     "https://hnrss.org/frontpage",                      24),
+        ("Self-Hosted",     "https://selfh.st/rss/",                            24 * 30),
+    ], 12),
+    ("entertainment", "Entertainment", "news", [
+        ("BBC Arts",           "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", 48),
+        ("Guardian Culture",   "https://www.theguardian.com/culture/rss",                     48),
+        ("Variety",            "https://variety.com/feed/",                                   48),
+        ("Hollywood Reporter", "https://www.hollywoodreporter.com/feed/",                     48),
+        ("Deadline",           "https://deadline.com/feed/",                                  48),
+        ("Rolling Stone",      "https://www.rollingstone.com/feed/",                          48),
+        ("Pitchfork",          "https://pitchfork.com/feed/feed-news/rss",                    72),
     ], 11),
     ("health", "Health", "news", [
-        ("STAT News",       "https://www.statnews.com/feed/",                96),
-        ("Fierce Healthcare", "https://www.fiercehealthcare.com/rss/xml",    96),
-        ("MIT Tech Review", "https://www.technologyreview.com/feed/",        96),
+        ("STAT News",       "https://www.statnews.com/feed/",               96),
+        ("Fierce Healthcare", "https://www.fiercehealthcare.com/rss/xml",   96),
+        ("BBC Health",      "https://feeds.bbci.co.uk/news/health/rss.xml", 72),
         ("Nature npj Digital Med", "https://www.nature.com/npjdigitalmed.rss", 24 * 21),
     ], 10),
+    _sport_desk(DEFAULT_SPORTS),
     ("watch", "Watch & Listen", "curated", [
         ("Predictive History",     YT + "UC11aHtNnc5bEPLI4jf6mnYg",            24 * 21),
         ("Piers Morgan Uncensored", YT + "UCEa6nGrgN__bRRlQCHLx6dw",           72),
@@ -85,12 +206,19 @@ DEFAULT_SECTIONS = [
         ("Mearsheimer: Offensive Realism", YT + "UCEaoODAZJF5w20lzcX1v03w",    24 * 21),
         ("Predictive History Substack", "https://predictivehistory.substack.com/feed", 24 * 30),
     ], 18),
-    ("sport", "Sport", "news", [
-        ("BBC Sport Football", "https://feeds.bbci.co.uk/sport/football/rss.xml", 36),
-        ("Guardian Football",  "https://www.theguardian.com/football/rss", 36),
-    ], 12),
 ]
 
+
+def catalog_json():
+    """The country desks and sports the settings page offers as tick-boxes."""
+    def feeds(fs):
+        return [{"name": n, "url": u, "max_age_hours": a} for n, u, a in fs]
+    sid, title, cap = SPORT_DESK
+    return {
+        "countries": [{"id": cid, "title": t, "cap": c, "feeds": feeds(fs)} for cid, t, fs, c in COUNTRIES],
+        "sport_desk": {"id": sid, "title": title, "cap": cap},
+        "sports": [{"id": spid, "title": t, "feeds": feeds(fs)} for spid, t, fs in SPORTS],
+    }
 
 
 def sections_to_json(sections):

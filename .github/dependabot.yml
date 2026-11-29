@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # New digests for the pinned python:3.11-slim base image. Moves to a newer
+  # Python (3.12, ...) are left to a deliberate change, not a bot PR.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # actions/checkout, docker/setup-buildx-action, actions/setup-python
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

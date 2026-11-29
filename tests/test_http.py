@@ -237,6 +237,24 @@ class Admin(ServerTest):
         for flag in ("HttpOnly", "SameSite=Strict", "Path=/"):
             self.assertIn(flag, flags)
 
+    def test_secure_cookie_only_over_https(self):
+        self.setup_password()
+        self.cookie = ""
+        r, _, _ = self.request("/api/settings/login", "POST", {"password": "correct horse"}, H)
+        self.assertNotIn("Secure", r.headers["Set-Cookie"])
+        # the test client is on loopback, a trusted proxy
+        r, _, _ = self.request("/api/settings/login", "POST", {"password": "correct horse"},
+                               dict(H, **{"X-Forwarded-Proto": "https"}))
+        self.assertIn("; Secure", r.headers["Set-Cookie"])
+
+    def test_forwarded_proto_needs_trusted_proxy(self):
+        h = mock.Mock(client_address=("198.51.100.7", 0), headers={"X-Forwarded-Proto": "https"})
+        self.assertFalse(s.Handler._via_https(h))
+        h.client_address = ("127.0.0.1", 0)
+        self.assertTrue(s.Handler._via_https(h))
+        h.headers = {"X-Forwarded-Proto": "http"}
+        self.assertFalse(s.Handler._via_https(h))
+
     def test_login_rate_limit(self):
         self.setup_password()
         self.cookie = ""

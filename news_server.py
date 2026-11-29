@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import html.parser
+import http.client
 import importlib.util
 import http.server
 import io
@@ -183,29 +184,83 @@ def _edition_index():
     return _edition_state
 
 
-def _host_is_public(host):
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except OSError:
-        return False
+class _PrivateHost(OSError):
+    """A reader fetch would have reached a non-public address."""
+
+
+def _resolve_public(host, port=None):
+    """getaddrinfo results for host, or None if any address is not global.
+    Lookup failures raise OSError, as getaddrinfo does."""
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     for info in infos:
         try:
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
-            return False
+            return None
         if not ip.is_global:
-            return False
-    return bool(infos)
+            return None
+    return infos or None
+
+
+def _host_is_public(host):
+    try:
+        return _resolve_public(host) is not None
+    except OSError:
+        return False
+
+
+def _connect_public(host, port, timeout):
+    """Resolve host ONCE, refuse if any address is not public, then connect
+    to one of exactly those addresses. Checking and then letting the socket
+    resolve again would let a DNS server answer "public" to the check and
+    "127.0.0.1" to the connect (DNS rebinding)."""
+    infos = _resolve_public(host, port)
+    if infos is None:
+        raise _PrivateHost("%s does not resolve to public addresses" % host)
+    err = None
+    for family, socktype, proto, _, sockaddr in infos:
+        sock = socket.socket(family, socktype, proto)
+        try:
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                sock.settimeout(timeout)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            err = exc
+            sock.close()
+    raise err
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS to the checked address. TLS still uses the hostname for SNI and
+    certificate verification, so pinning the IP does not weaken either."""
+
+    def connect(self):
+        sock = _connect_public(self.host, self.port, self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    # Every hop opens a new _PinnedHTTPSConnection, which does the public
+    # address check; this only keeps redirects on https and on edition hosts.
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         host = urllib.parse.urlparse(newurl).netloc.lower()
         if not newurl.startswith("https://") or not _edition_index()["hosts"] & {host}:
             raise urllib.error.HTTPError(newurl, 403, "redirect outside allowlist", None, None)
-        if not _host_is_public(urllib.parse.urlparse(newurl).hostname or ""):
-            raise urllib.error.HTTPError(newurl, 403, "redirect to private host", None, None)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _reader_opener():
+    # No proxies: an HTTPS_PROXY from the environment would make the socket go
+    # to the proxy, not to the checked address. Plain http is never opened
+    # (edition links are https only and _SafeRedirect refuses http).
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _PinnedHTTPSHandler(), _SafeRedirect())
 
 
 class _Node:
@@ -522,10 +577,8 @@ def _fetch_article(url):
     if not _read_semaphore.acquire(blocking=False):
         return {"ok": False, "reason": "busy"}
     try:
-        # feed publishers write these links, so the first hop needs the same
-        # check as every redirect: no loopback, LAN or link-local targets
-        if not _host_is_public(urllib.parse.urlparse(url).hostname or ""):
-            return {"ok": False, "reason": "private-host"}
+        # Feed publishers write these links. The opener's connections refuse
+        # loopback, LAN and link-local targets on every hop, first included.
         req = urllib.request.Request(url, headers={
             "User-Agent": UA,
             "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
@@ -533,7 +586,7 @@ def _fetch_article(url):
             "Accept-Encoding": "gzip",
             "Connection": "close",
         })
-        opener = urllib.request.build_opener(_SafeRedirect())
+        opener = _reader_opener()
         with opener.open(req, timeout=READ_TIMEOUT) as resp:
             raw = resp.read(MAX_BYTES + 1)
             ctype = resp.headers.get("Content-Type", "")
@@ -553,6 +606,12 @@ def _fetch_article(url):
         return _extract(raw.decode("utf-8", errors="replace"), url)
     except urllib.error.HTTPError as exc:
         return {"ok": False, "reason": "http-" + str(exc.code)}
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, _PrivateHost):
+            return {"ok": False, "reason": "private-host"}
+        return {"ok": False, "reason": "fetch-failed"}
+    except _PrivateHost:
+        return {"ok": False, "reason": "private-host"}
     except Exception:
         return {"ok": False, "reason": "fetch-failed"}
     finally:

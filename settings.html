@@ -157,6 +157,18 @@ input.bad{border-color:var(--bad)}
   .feed .url{grid-column:1 / -1;grid-row:2}
 }
 
+/* ── country & sport picks ── */
+.picks{display:grid;gap:22px;margin-top:4px}
+.picks fieldset{border:0;margin:0;padding:0;min-width:0}
+.picks legend{font:500 .7rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);
+  margin-bottom:.6rem;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--ghost);border-radius:999px;
+  padding:6px 14px 6px 11px;font-size:.9rem;cursor:pointer;user-select:none;color:var(--ink-2)}
+.chip:hover{border-color:var(--ink);color:var(--ink)}
+.chip input{margin:0;width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+.chip.on{border-color:var(--ink);background:var(--bg-2);color:var(--ink)}
+
 .server{width:100%;border-collapse:collapse;font-size:.92rem}
 .server th,.server td{text-align:left;padding:.5rem .6rem .5rem 0;border-bottom:1px solid var(--rule);vertical-align:top}
 .server th{font:500 .74rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink-2);white-space:nowrap}
@@ -240,6 +252,15 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       </div>
     </section>
 
+    <section class="block" aria-labelledby="hPicks" id="picksBlock">
+      <div class="sec-head"><h2 id="hPicks">Countries &amp; sports</h2></div>
+      <p class="note">Tick a country to give it its own desk, and the sports you follow to fill the Sport desk. Their feeds appear under Desks &amp; feeds below, where you can still edit them.</p>
+      <div class="picks">
+        <fieldset><legend>Country desks</legend><div class="chips" id="countryPicks"></div></fieldset>
+        <fieldset><legend>Sports</legend><div class="chips" id="sportPicks"></div></fieldset>
+      </div>
+    </section>
+
     <section class="block" aria-labelledby="hDesks">
       <div class="sec-head">
         <h2 id="hDesks">Desks &amp; feeds</h2>
@@ -319,6 +340,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
 
   var state = null;      // what the page is editing
   var feedErrors = {};
+  var catalog = {countries:[], sports:[], sport_desk:null};
   var dirty = false;
 
   /* ── sign in ── */
@@ -378,6 +400,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       custom: !!d.custom_feeds
     };
     feedErrors = d.feed_errors || {};
+    if (d.catalog) catalog = d.catalog;
     $('ttl').value = state.ttl;
     $('cooldown').value = state.cooldown;
     $('lastEdition').textContent = d.edition_generated ? 'Last printed ' + d.edition_generated : 'No edition yet';
@@ -405,6 +428,87 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     feedSourceNote();
     var box = $('desks'); box.innerHTML = '';
     state.sections.forEach(function(sec, i){ box.appendChild(deskNode(sec, i)); });
+    renderPicks();
+  }
+
+  /* ── country & sport picks: shortcuts that add or remove catalog feeds ── */
+  // What is ticked is read back from the desks themselves: a country is on
+  // when a desk has its id, a sport when the Sport desk holds any of its feed
+  // URLs. So hand edits below and older saved settings show up correctly.
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  function urlsOf(feeds){ return (feeds || []).map(function(f){ return f.url; }); }
+  function deskIndex(id){
+    for (var i = 0; i < state.sections.length; i++) if (state.sections[i].id === id) return i;
+    return -1;
+  }
+  function isCountry(id){ return catalog.countries.some(function(c){ return c.id === id; }); }
+  function sportDesk(){
+    var i = catalog.sport_desk ? deskIndex(catalog.sport_desk.id) : -1;
+    return i < 0 ? null : state.sections[i];
+  }
+
+  function chip(label, on, change){
+    var box = el('input', {type:'checkbox'});
+    box.checked = on;
+    box.addEventListener('change', function(){ change(box.checked); });
+    return el('label', {'class':'chip' + (on ? ' on' : '')}, [box, el('span', {text:label})]);
+  }
+
+  function renderPicks(){
+    var cbox = $('countryPicks'), sbox = $('sportPicks');
+    cbox.innerHTML = ''; sbox.innerHTML = '';
+    catalog.countries.forEach(function(c){
+      cbox.appendChild(chip(c.title, deskIndex(c.id) >= 0, function(on){ toggleCountry(c, on); }));
+    });
+    var desk = sportDesk(), have = urlsOf(desk && desk.feeds);
+    catalog.sports.forEach(function(sp){
+      var on = urlsOf(sp.feeds).some(function(u){ return have.indexOf(u) >= 0; });
+      sbox.appendChild(chip(sp.title, on, function(v){ toggleSport(sp, v); }));
+    });
+    $('picksBlock').hidden = !catalog.countries.length && !catalog.sports.length;
+  }
+
+  function toggleCountry(c, on){
+    var i = deskIndex(c.id);
+    if (on && i < 0) {
+      // after the last country desk, else after World, else at the top
+      var at = 0;
+      state.sections.forEach(function(s, j){ if (s.id === 'world' || isCountry(s.id)) at = j + 1; });
+      state.sections.splice(at, 0, {id:c.id, title:c.title, kind:'news', cap:c.cap, feeds:clone(c.feeds)});
+    } else if (!on && i >= 0) {
+      var known = urlsOf(c.feeds);
+      var own = state.sections[i].feeds.filter(function(f){ return known.indexOf(f.url) < 0; }).length;
+      if (own && !confirmRemove('the ' + state.sections[i].title + ' desk, including ' + own +
+                                (own === 1 ? ' feed' : ' feeds') + ' you added')) { renderPicks(); return; }
+      state.sections.splice(i, 1);
+    }
+    renderDesks(); setDirty(true);
+  }
+
+  function toggleSport(sp, on){
+    var sd = catalog.sport_desk, desk = sportDesk(), urls = urlsOf(sp.feeds);
+    if (on) {
+      if (!desk) {
+        desk = {id:sd.id, title:sd.title, kind:'news', cap:sd.cap, feeds:[]};
+        // before the first curated desk, else at the end
+        var at = state.sections.length;
+        for (var j = 0; j < state.sections.length; j++) if (state.sections[j].kind === 'curated') { at = j; break; }
+        state.sections.splice(at, 0, desk);
+      }
+      var have = urlsOf(desk.feeds);
+      var names = desk.feeds.map(function(f){ return (f.name || '').toLowerCase(); });
+      sp.feeds.forEach(function(f){
+        if (have.indexOf(f.url) >= 0) return;
+        var feed = clone(f);
+        while (names.indexOf(feed.name.toLowerCase()) >= 0) feed.name += ' (2)';
+        names.push(feed.name.toLowerCase());
+        desk.feeds.push(feed);
+      });
+    } else if (desk) {
+      desk.feeds = desk.feeds.filter(function(f){ return urls.indexOf(f.url) < 0; });
+      if (!desk.feeds.length) state.sections.splice(deskIndex(sd.id), 1);
+    }
+    renderDesks(); setDirty(true);
   }
 
   function field(label, input, cls){ return el('label', {'class':'f' + (cls ? ' ' + cls : '')}, [el('span', {text:label}), input]); }

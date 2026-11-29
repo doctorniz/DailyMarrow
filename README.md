@@ -4,7 +4,7 @@
 
 **A self-hosted daily news digest, set like a printed newspaper.**
 
-Daily Marrow pulls about thirty RSS, Atom and YouTube feeds, folds them into a single edition,
+Daily Marrow pulls RSS, Atom and YouTube feeds (about seventy out of the box), folds them into a single edition,
 and serves it as a calm, newspaper-style front page with a built-in reader.
 Pure Python standard library on the back end, one HTML file on the front. No accounts, no tracking, no AI.
 
@@ -38,7 +38,8 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 ## Features
 
 - **Newspaper layout.** A lead story with a halftone-screened picture, picture cards for each desk, and multi-column newsprint for the rest.
-- **Sectioned edition.** World, Australia, Europe, Middle East, Asia, Tech, Health and Sport out of the box, with a sticky section bar that tracks where you are.
+- **Sectioned edition.** World, Australia, United Kingdom, United States, Europe, Middle East, Asia, Tech, Entertainment, Health and Sport out of the box, with a sticky section bar that tracks where you are.
+- **Pick your countries and sports.** Tick boxes on the settings page add a desk for Canada, India, New Zealand, Ireland and more, and choose which of 14 sports (football, cricket, both rugby codes, AFL, tennis, F1, NBA, NFL and others) fill the Sport desk.
 - **Fair mixing.** Stories are deduplicated across the whole edition and interleaved by source, so no single outlet dominates the top of a section.
 - **Built-in reader.** Click a story to read the extracted article text in a modal, with ads, navigation and paywall chrome stripped out, and a link back to the original.
 - **Fresh on its own.** Fetches on startup when the edition is missing or stale, and a **Refresh** button re-prints it on demand (rate limited, so it is safe to expose).
@@ -107,6 +108,7 @@ Feeds and timings are edited in the browser at **<http://localhost:5551/settings
 <summary>What you can change there</summary>
 
 - **Printing schedule.** How old the edition may get before it is re-printed automatically (checked on startup and once a minute; 0 turns this off), and the minimum gap between refreshes.
+- **Countries and sports.** Tick a country to give it its own desk, and tick the sports you follow to fill the Sport desk. Ticking only adds or removes the built-in feeds for that choice, so you can still edit them by hand underneath.
 - **Desks and feeds.** Add, remove, rename and reorder sections; set each section's id, kind (`news`, or `curated` to collect without showing) and story cap; add or remove feeds, each with a name, URL and maximum age in hours. Feeds that failed in the last edition are flagged next to their URL.
 - **Save & re-print now.** Saves and prints a fresh edition at once, skipping the refresh cooldown.
 - **Restore the built-in feeds.** Drops your feed list and goes back to the defaults in `news_fetch.py`.
@@ -149,7 +151,7 @@ Existing deployments keep working unchanged: `FETCH_TTL_SECONDS` and `NEWS_REFRE
 
 ### Built-in feeds
 
-Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of [`news_fetch.py`](news_fetch.py), about thirty feeds across World, Australia, Europe, Middle East, Asia, Tech, Health and Sport. The first section with stories becomes the lead. Any RSS 2.0, RSS 1.0 (RDF) or Atom feed works, including YouTube channel feeds (`https://www.youtube.com/feeds/videos.xml?channel_id=…`).
+Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of [`news_fetch.py`](news_fetch.py): about seventy feeds across World, Australia, the UK, the US, Europe, Middle East, Asia, Tech, Entertainment, Health and Sport (football, cricket, rugby union, tennis and F1). The other countries and sports the settings page offers are listed there too, in `COUNTRIES` and `SPORTS`. The first section with stories becomes the lead. Any RSS 2.0, RSS 1.0 (RDF) or Atom feed works, including YouTube channel feeds (`https://www.youtube.com/feeds/videos.xml?channel_id=…`).
 
 ## HTTP endpoints
 
@@ -171,7 +173,7 @@ Nothing else is served, so the server source and `.git` folder are never exposed
 
 ```
  ┌──────────────┐   RSS / Atom / YouTube   ┌───────────────┐   edition.json   ┌──────────────┐
- │   33 feeds   │ ───────────────────────▶ │ news_fetch.py │ ───────────────▶ │ news_server  │ ──▶ browser
+ │  ~70 feeds   │ ───────────────────────▶ │ news_fetch.py │ ───────────────▶ │ news_server  │ ──▶ browser
  └──────────────┘    fetched in parallel   └───────────────┘   (NEWS_DIR)     │   :5551      │
                                                     ▲                         └──────┬───────┘
                                                     └──── startup if stale / POST /refresh

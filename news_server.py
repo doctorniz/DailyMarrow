@@ -680,6 +680,13 @@ def _default_sections():
     return _fetch_mod.sections_to_json(_fetch_mod.DEFAULT_SECTIONS)
 
 
+def _catalog():
+    """Country desks and sports the settings page offers as tick-boxes."""
+    if _fetch_mod is None or not hasattr(_fetch_mod, "catalog_json"):
+        return {"countries": [], "sports": [], "sport_desk": None}
+    return _fetch_mod.catalog_json()
+
+
 def _read_settings():
     try:
         data = json.loads(SETTINGS_PATH.read_text("utf-8"))
@@ -810,6 +817,7 @@ def _settings_view():
         "refresh_cooldown_seconds": _setting("refresh_cooldown_seconds"),
         "sections": saved if saved else _default_sections(),
         "custom_feeds": bool(saved),
+        "catalog": _catalog(),
         "feed_errors": errors,
         "edition_generated": generated,
         "refresh": dict(_refresh_state),

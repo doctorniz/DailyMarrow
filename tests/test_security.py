@@ -240,7 +240,9 @@ class EditionAllowlist(unittest.TestCase):
         T.reset_server_state()
         T.write_edition({
             "sections": [{"items": [{"link": "https://a.example/1"}, {"link": "http://plain.example/2"},
-                                    {"link": "https://www.youtube.com/watch?v=x"}]}],
+                                    {"link": "https://www.youtube.com/watch?v=x"},
+                                    {"link": "https://m.youtube.com/watch?v=y"},
+                                    {"link": "https://old.reddit.com/r/x"}, {"link": None}]}],
             "curated": {"items": [{"link": "https://c.example/3"}]}})
         idx = s._edition_index()
         self.assertEqual(idx["links"], {"https://a.example/1", "https://c.example/3"})

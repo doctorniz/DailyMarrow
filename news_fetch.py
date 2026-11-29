@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -125,6 +126,32 @@ def load_sections():
     except Exception as exc:
         print("settings.json sections invalid (%s), using built-in feeds" % exc)
         return DEFAULT_SECTIONS
+
+
+# Sites the in-page reader leaves alone (video, discussion, code): their links
+# open at the source instead. The only copy of this list: the fetcher marks
+# each item with it, and the server's /read allowlist calls reader_ok() too.
+READER_SKIP_HOSTS = ("reddit.com", "redd.it", "github.com", "youtube.com", "youtu.be",
+                     "news.ycombinator.com", "hnrss.org")
+
+
+def reader_ok(link):
+    """True if the in-page reader may open this link (https, not skipped)."""
+    if not (link or "").startswith("https://"):
+        return False
+    host = (urllib.parse.urlparse(link).hostname or "").lower()
+    return not any(host == h or host.endswith("." + h) for h in READER_SKIP_HOSTS)
+
+
+def dedupe_key(link):
+    """The same story under different tracking tags: drop every utm_*
+    parameter (wherever it sits in the query), the fragment and a trailing
+    slash, and lower-case the host."""
+    p = urllib.parse.urlsplit(link)
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=True)
+             if not k.lower().startswith("utm_")]
+    return urllib.parse.urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path.rstrip("/"),
+                                    urllib.parse.urlencode(query), ""))
 
 
 TAG_RE = re.compile(r"<[^>]+>")
@@ -347,6 +374,7 @@ def pull(source, url, max_age_h, tries=2):
             it["published"] = ""
         del it["date"]
         it["source"] = source
+        it["reader"] = reader_ok(it["link"])
         out.append(it)
     return source, out, None
 
@@ -385,7 +413,7 @@ def main():
         # dedupe within edition by link
         uniq = []
         for it in items:
-            key = it["link"].split("?utm")[0].rstrip("/")
+            key = dedupe_key(it["link"])
             if key in seen_global:
                 continue
             seen_global.add(key)

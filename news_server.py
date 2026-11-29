@@ -94,10 +94,6 @@ _refresh_state = {"running": False, "last_rc": None, "last_started": 0.0}
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
-EXCLUDE_HOSTS = {"www.reddit.com", "reddit.com", "old.reddit.com",
-                 "github.com", "www.github.com", "youtu.be",
-                 "www.youtube.com", "youtube.com", "news.ycombinator.com",
-                 "hnrss.org"}
 MAX_BYTES = 2_600_000
 READ_TIMEOUT = 12
 READ_TTL = 45 * 60
@@ -157,6 +153,12 @@ def _esc(s):
             replace(">", "&gt;").replace('"', "&quot;"))
 
 
+def _reader_ok(link):
+    """news_fetch.reader_ok: the one list of sites the reader skips. Without
+    the fetcher module the reader stays off (there is no edition either)."""
+    return _fetch_mod is not None and _fetch_mod.reader_ok(link)
+
+
 def _edition_index():
     """(re)build the fetch-allowlist from edition.json when it changed."""
     try:
@@ -171,13 +173,10 @@ def _edition_index():
                 groups = [ed.get("sections"), ed.get("curated")]
                 for sec in _iter_sections(groups):
                     u = sec.get("link", "")
-                    if not u.startswith("https://"):
-                        continue
-                    host = urllib.parse.urlparse(u).netloc.lower()
-                    if host in EXCLUDE_HOSTS:
+                    if not isinstance(u, str) or not _reader_ok(u):
                         continue
                     links.add(u)
-                    hosts.add(host)
+                    hosts.add(urllib.parse.urlparse(u).netloc.lower())
             except Exception:
                 pass
             _edition_state.update(mtime=stat.st_mtime, links=links, hosts=hosts)
@@ -1147,9 +1146,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             _sessions.pop(token, None)
         return False
 
+    def _via_https(self):
+        """The visitor reached a trusted proxy over HTTPS (X-Forwarded-Proto).
+        The server itself only speaks plain HTTP."""
+        if not _is_trusted_proxy(self.client_address[0]):
+            return False
+        return self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https"
+
     def _cookie(self, token, max_age):
-        return {"Set-Cookie": "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d"
-                % (SESSION_COOKIE, token, max_age)}
+        # Secure only over HTTPS: browsers drop Secure cookies set over http,
+        # which would make signing in impossible on a plain LAN setup
+        return {"Set-Cookie": "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s"
+                % (SESSION_COOKIE, token, max_age, "; Secure" if self._via_https() else "")}
 
     def _body_json(self, limit=512 * 1024):
         try:

@@ -80,6 +80,36 @@ class Pull(unittest.TestCase):
         self.assertEqual((items, err), ([], "bad feed"))
 
 
+class Links(unittest.TestCase):
+    def test_dedupe_key_drops_tracking(self):
+        same = ["https://n.example/a?id=7",
+                "https://n.example/a/?id=7&utm_source=rss",
+                "https://N.example/a?utm_medium=feed&id=7&UTM_campaign=x#comments"]
+        self.assertEqual({nf.dedupe_key(u) for u in same}, {"https://n.example/a?id=7"})
+
+    def test_dedupe_key_keeps_real_params(self):
+        self.assertNotEqual(nf.dedupe_key("https://n.example/a?id=7"),
+                            nf.dedupe_key("https://n.example/a?id=8"))
+
+    def test_reader_ok(self):
+        for link in ("https://www.bbc.co.uk/news/x", "https://notyoutube.com/x"):
+            self.assertTrue(nf.reader_ok(link), link)
+        for link in ("http://www.bbc.co.uk/news/x", "https://www.youtube.com/watch?v=x",
+                     "https://m.youtube.com/watch?v=x", "https://youtu.be/x",
+                     "https://old.reddit.com/r/x", "https://redd.it/x", "https://github.com/a/b",
+                     "https://gist.github.com/a", "https://news.ycombinator.com/item?id=1", "", None):
+            self.assertFalse(nf.reader_ok(link), link)
+
+    def test_items_carry_reader_flag(self):
+        feed = (b"<rss><channel>"
+                b"<item><title>a</title><link>https://n.example/a</link></item>"
+                b"<item><title>v</title><link>https://www.youtube.com/watch?v=x</link></item>"
+                b"</channel></rss>")
+        with mock.patch.object(nf, "fetch", return_value=feed):
+            items = nf.pull("Wire", "u", 48)[1]
+        self.assertEqual([i["reader"] for i in items], [True, False])
+
+
 class CleanSummary(unittest.TestCase):
     def test_too_short_is_dropped(self):
         self.assertEqual(nf.clean_summary("Short.", "Title"), "")
@@ -117,6 +147,26 @@ class Main(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(nf.main(), 0)
         return json.loads((T.NEWS_DIR / "edition.json").read_text("utf-8"))
+
+    def test_tracking_variants_deduped_across_sections(self):
+        settings = json.loads((T.NEWS_DIR / "settings.json").read_text("utf-8"))
+        settings["sections"].append({"id": "more", "title": "More", "kind": "news", "cap": 5, "feeds": [
+            {"name": "Mirror", "url": "https://mirror.example/rss", "max_age_hours": 48}]})
+        (T.NEWS_DIR / "settings.json").write_text(json.dumps(settings), "utf-8")
+        mirror = (b"<rss><channel><item><title>Same story</title>"
+                  b"<link>https://news.example.com/recent?utm_campaign=x&amp;utm_source=y</link>"
+                  b"</item></channel></rss>")
+
+        def fake_fetch(url, timeout=25):
+            return {"https://ok.example/rss": rss_fixture(), "https://mirror.example/rss": mirror,
+                    "https://yt.example/feed": atom_fixture()}[url]
+
+        with mock.patch.object(nf, "fetch", side_effect=fake_fetch), \
+                contextlib.redirect_stdout(io.StringIO()):
+            nf.main()
+        ed = json.loads((T.NEWS_DIR / "edition.json").read_text("utf-8"))
+        # "More" only had the duplicate, so it is left out entirely
+        self.assertEqual([s["id"] for s in ed["sections"]], ["world"])
 
     def test_edition_shape(self):
         ed = self.run_main()

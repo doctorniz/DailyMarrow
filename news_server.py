@@ -1002,6 +1002,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
     # idle or trickling keep-alive connections are dropped instead of each
     # holding a thread forever
     timeout = 30
+    # After a reply that left the request body unread, closing the socket with
+    # those bytes still queued makes the OS send a TCP reset, which can wipe
+    # out the reply in flight: the client sees "connection reset" instead of
+    # our 400/403. So in that case finish sending, then swallow what the
+    # client is still uploading (within these limits) before closing, the
+    # "lingering close" nginx and Apache do.
+    LINGER_SECONDS = 2
+    LINGER_BYTES = 1024 * 1024
+    _linger = False
+
+    def finish(self):
+        super().finish()
+        if self._linger:
+            self._drain()
+
+    def _drain(self):
+        sock = self.connection
+        try:
+            sock.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + self.LINGER_SECONDS
+            left = self.LINGER_BYTES
+            while left > 0:
+                wait = deadline - time.monotonic()
+                if wait <= 0:
+                    break
+                sock.settimeout(wait)
+                chunk = sock.recv(min(65536, left))
+                if not chunk:
+                    break
+                left -= len(chunk)
+        except OSError:
+            pass
 
     def _send(self, data, ctype="text/html; charset=utf-8", status=200, cache=False, headers=None):
         if isinstance(data, str):
@@ -1093,12 +1125,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """The request body is not being read: close after replying, or its
         bytes would be parsed as the next request on this connection."""
         try:
-            if int(self.headers.get("Content-Length") or 0) != 0:
-                self.close_connection = True
+            unread = int(self.headers.get("Content-Length") or 0) != 0
         except ValueError:
-            self.close_connection = True
-        if self.headers.get("Transfer-Encoding"):
-            self.close_connection = True
+            unread = True
+        if unread or self.headers.get("Transfer-Encoding"):
+            self.close_connection = self._linger = True
 
     def _read(self, url):
         url = url.split("#")[0]
@@ -1188,7 +1219,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self._body_json()
         if body is None:
             # may have bailed out before reading the body
-            self.close_connection = True
+            self.close_connection = self._linger = True
             self._json({"ok": False, "error": "Bad request."}, 400)
             return
 

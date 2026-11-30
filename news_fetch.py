@@ -192,10 +192,11 @@ DEFAULT_SECTIONS = [
         ("Pitchfork",          "https://pitchfork.com/feed/feed-news/rss",                    72),
     ], 11),
     ("health", "Health", "news", [
-        ("STAT News",       "https://www.statnews.com/feed/",               96),
-        ("Fierce Healthcare", "https://www.fiercehealthcare.com/rss/xml",   96),
-        ("BBC Health",      "https://feeds.bbci.co.uk/news/health/rss.xml", 72),
-        ("Nature npj Digital Med", "https://www.nature.com/npjdigitalmed.rss", 24 * 21),
+        ("STAT News",       "https://www.statnews.com/feed/",                          96),
+        ("BBC Health",      "https://feeds.bbci.co.uk/news/health/rss.xml",            72),
+        ("Guardian Health", "https://www.theguardian.com/society/health/rss",          72),
+        ("NYT Health",      "https://rss.nytimes.com/services/xml/rss/nyt/Health.xml", 96),
+        ("Medical Xpress",  "https://medicalxpress.com/rss-feed/",                     48),
     ], 10),
     _sport_desk(DEFAULT_SPORTS),
     ("watch", "Watch & Listen", "curated", [

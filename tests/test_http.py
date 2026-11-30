@@ -341,16 +341,19 @@ class Connections(ServerTest):
     def test_stalled_upload_does_not_hold_the_thread(self):
         # The client announces a big body, sends a little and then stops: the
         # server replies, waits at most LINGER_SECONDS for the rest and closes.
-        drains, real_drain = [], s.Handler._drain
+        # keyed by client port: a handler left over from an earlier test can
+        # also linger while this patch is in place
+        drains, real_drain = {}, s.Handler._drain
 
         def timed_drain(handler):
             t = time.time()
             real_drain(handler)
-            drains.append(time.time() - t)
+            drains[handler.client_address[1]] = time.time() - t
 
         with mock.patch.object(s.Handler, "LINGER_SECONDS", 0.5), \
                 mock.patch.object(s.Handler, "_drain", timed_drain):
             sk = socket.create_connection(("127.0.0.1", PORT), timeout=10)
+            mine = sk.getsockname()[1]
             sk.sendall(b"POST /api/settings/login HTTP/1.1\r\nHost: x\r\nX-Daily-Marrow: 1\r\n"
                        b"Content-Length: 900000\r\n\r\n" + b"x" * 1000)
             buf = b""
@@ -362,12 +365,12 @@ class Connections(ServerTest):
             # the reply arrives at once; the server is still lingering
             self.assertTrue(buf.startswith(b"HTTP/1.1 400"), buf[:40])
             deadline = time.time() + 5
-            while not drains and time.time() < deadline:
+            while mine not in drains and time.time() < deadline:
                 time.sleep(0.05)
             sk.close()
-        self.assertEqual(len(drains), 1)
-        self.assertGreater(drains[0], 0.3)   # it did wait for the rest
-        self.assertLess(drains[0], 1.5)      # but gave up on time
+        self.assertIn(mine, drains)
+        self.assertGreater(drains[mine], 0.3)   # it did wait for the rest
+        self.assertLess(drains[mine], 1.5)      # but gave up on time
 
     def test_keep_alive_still_works(self):
         c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)

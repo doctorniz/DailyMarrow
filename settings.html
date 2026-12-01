@@ -403,7 +403,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     if (d.catalog) catalog = d.catalog;
     $('ttl').value = state.ttl;
     $('cooldown').value = state.cooldown;
-    $('lastEdition').textContent = d.edition_generated ? 'Last printed ' + d.edition_generated : 'No edition yet';
+    $('lastEdition').textContent = d.edition_generated ? 'Last printed ' + printedAt(d) : 'No edition yet';
     $('pwEnvNote').hidden = !d.password_from_env;
     $('pwForm').hidden = !!d.password_from_env;
     var rows = $('serverRows'); rows.innerHTML = '';
@@ -413,6 +413,14 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     renderDesks();
     setDirty(false);
     $('errors').hidden = true;
+  }
+
+  // in the visitor's time zone; the server's clock is often UTC (Docker)
+  function printedAt(d){
+    var t = d.edition_generated_iso ? new Date(d.edition_generated_iso) : null;
+    if (!t || isNaN(t.getTime())) return d.edition_generated;
+    return t.toLocaleString(undefined, {weekday:'long', day:'2-digit', month:'long', year:'numeric',
+                                        hour:'2-digit', minute:'2-digit'});
   }
 
   function feedSourceNote(){

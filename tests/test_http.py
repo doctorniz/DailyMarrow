@@ -16,6 +16,7 @@ import _support as T
 
 s = T.server
 H = {"X-Daily-Marrow": "1", "Content-Type": "application/json"}
+REAL_LOG = s.Handler.log_message   # ServerTest silences it; AccessLog needs it
 LINK = "https://news.example.com/story"
 GOOD_READ = {"ok": True, "title": "T", "byline": "", "html": "<p>x</p>", "words": 600}
 
@@ -190,6 +191,16 @@ class Refresh(ServerTest):
         _, _, status = self.request("/refresh-status")
         self.assertFalse(status["running"])
 
+    def test_status_names_the_current_edition(self):
+        # an open front page compares this with the edition it is showing
+        T.write_edition({"generated": "2026-12-01T09:00:00+00:00", "sections": []})
+        _, _, status = self.request("/refresh-status")
+        self.assertEqual(status["edition"], "2026-12-01T09:00:00+00:00")
+        time.sleep(0.05)   # a new mtime, as a fresh print would have
+        T.write_edition({"generated": "2026-12-01T10:00:00+00:00", "sections": []})
+        _, _, status = self.request("/refresh-status")
+        self.assertEqual(status["edition"], "2026-12-01T10:00:00+00:00")
+
 
 class Admin(ServerTest):
     def setup_password(self, password="correct horse"):
@@ -236,6 +247,53 @@ class Admin(ServerTest):
         flags = r.headers["Set-Cookie"]
         for flag in ("HttpOnly", "SameSite=Strict", "Path=/"):
             self.assertIn(flag, flags)
+
+    def test_old_hash_upgraded_on_sign_in(self):
+        old = s._hash_password("correct horse", iters=1000)
+        (T.NEWS_DIR / "settings.json").write_text(json.dumps({"admin": old}), "utf-8")
+        r, _, _ = self.request("/api/settings/login", "POST", {"password": "correct horse"}, H)
+        self.assertEqual(r.status, 200)
+        rec = json.loads((T.NEWS_DIR / "settings.json").read_text("utf-8"))["admin"]
+        self.assertEqual(rec["iterations"], s.PBKDF2_ITERS)
+        self.assertNotEqual(rec["hash"], old["hash"])
+        # the upgraded hash still accepts the same password
+        self.cookie = ""
+        r, _, _ = self.request("/api/settings/login", "POST", {"password": "correct horse"}, H)
+        self.assertEqual(r.status, 200)
+
+    def test_wrong_password_does_not_upgrade(self):
+        old = s._hash_password("correct horse", iters=1000)
+        (T.NEWS_DIR / "settings.json").write_text(json.dumps({"admin": old}), "utf-8")
+        self.request("/api/settings/login", "POST", {"password": "wrong"}, H)
+        rec = json.loads((T.NEWS_DIR / "settings.json").read_text("utf-8"))["admin"]
+        self.assertEqual(rec, old)
+
+    def test_corrupt_settings_are_never_overwritten(self):
+        self.setup_password()
+        path = T.NEWS_DIR / "settings.json"
+        broken = path.read_text("utf-8")[:-20]          # cut short, as a bad hand edit might
+        path.write_text(broken, "utf-8")
+        # still signed in from before: saving must not replace the file
+        r, _, payload = self.request("/api/settings", "POST", {
+            "fetch_ttl_seconds": 3600, "refresh_cooldown_seconds": 900, "sections": None}, H)
+        self.assertEqual(r.status, 503)
+        self.assertIn("cannot be read", payload["error"])
+        self.assertEqual(path.read_text("utf-8"), broken)
+        # nor does it fall back to first-run setup, or accept a sign-in
+        self.assertTrue(s._password_set())
+        self.cookie = ""
+        r, _, payload = self.request("/api/settings/login", "POST", {"password": "correct horse"}, H)
+        self.assertEqual(r.status, 503)
+        r, _, _ = self.request("/api/settings/password", "POST",
+                               {"current": "correct horse", "new": "another one"}, H)
+        self.assertEqual(r.status, 503)
+        self.assertEqual(path.read_text("utf-8"), broken)
+
+    def test_view_carries_iso_print_time(self):
+        self.setup_password()
+        T.write_edition({"generated": "2026-12-01T09:00:00+00:00", "generated_human": "x"})
+        _, _, view = self.request("/api/settings")
+        self.assertEqual(view["edition_generated_iso"], "2026-12-01T09:00:00+00:00")
 
     def test_secure_cookie_only_over_https(self):
         self.setup_password()
@@ -392,3 +450,34 @@ class Connections(ServerTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AccessLog(ServerTest):
+    def logged(self, headers=None, raw=None):
+        import io
+        with mock.patch.object(s.Handler, "log_message", REAL_LOG), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            if raw is None:
+                self.request("/refresh-status", headers=headers)
+            else:
+                self.raw(raw)
+            time.sleep(0.1)
+        return err.getvalue()
+
+    def test_visitor_ip_behind_trusted_proxy(self):
+        # the test client is on loopback, a trusted proxy
+        out = self.logged({"X-Forwarded-For": "203.0.113.9"})
+        self.assertTrue(out.startswith("203.0.113.9 - "), out)
+
+    def test_direct_client(self):
+        self.assertTrue(self.logged().startswith("127.0.0.1 - "))
+
+    def test_malformed_request_logs_the_peer(self):
+        # a keep-alive connection: the bad request must not borrow the good
+        # one's forwarded address
+        out = self.logged(raw=b"GET /refresh-status HTTP/1.1\r\nHost: x\r\n"
+                              b"X-Forwarded-For: 203.0.113.9\r\n\r\n"
+                              b"NONSENSE\r\n\r\n")
+        lines = out.strip().splitlines()
+        self.assertTrue(lines[0].startswith("203.0.113.9 - "), out)
+        self.assertTrue(any(l.startswith("127.0.0.1 - ") and "400" in l for l in lines[1:]), out)

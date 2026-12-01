@@ -130,6 +130,7 @@ The page changes how the server behaves, so it is behind an admin password.
 - **Or set it yourself.** Set `NEWS_ADMIN_PASSWORD` and that password is used instead (it can then only be changed there).
 - Passwords are stored as salted PBKDF2-SHA256 hashes in `settings.json`, which is written readable by the server's user only. Sign-ins last 12 hours, use an `HttpOnly`, `SameSite=Strict` cookie, and are limited to 10 attempts per IP every 10 minutes. If you expose the site to the internet, serve it over HTTPS (for example behind nginx) so the password is not sent in the clear. When the proxy passes `X-Forwarded-Proto: https` (nginx: `proxy_set_header X-Forwarded-Proto $scheme;`) and is listed in `NEWS_TRUSTED_PROXIES`, the sign-in cookie is also marked `Secure`.
 - Forgot the password? Delete the `"admin"` entry from `settings.json` (or the whole file) and restart; a new setup code is printed.
+- If `settings.json` gets damaged (say, by a bad hand edit), the settings page refuses to sign in or save rather than overwrite it, and says why. Fix the file, or delete it and restart.
 
 ## Server options
 
@@ -161,7 +162,7 @@ Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of 
 | `GET` | `/edition.json` | The current edition: sections, stories and any feed errors. |
 | `GET` | `/read?url=<link>` | Extracted article text for the reader modal. Only links that appear in the current edition are accepted. |
 | `POST` | `/refresh` | Starts a new fetch in the background. Returns `{"started": …, "running": …}`, plus `retry_in` while the cooldown is active. |
-| `GET` | `/refresh-status` | Whether a fetch is running, when the last one started and its exit code. |
+| `GET` | `/refresh-status` | Whether a fetch is running, when the last one started, its exit code and the current edition's print time (open pages use it to offer a newer edition). |
 | `GET` | `/settings` | The settings page. |
 | `GET`, `POST` | `/api/settings` | Read or save settings. Needs an admin sign-in. |
 | `POST` | `/api/settings/login`, `/logout`, `/password` | Admin sign-in, sign-out and password change. |

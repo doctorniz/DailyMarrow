@@ -57,5 +57,5 @@ def reset_server_state():
     s._login_buckets.clear()
     s._read_cache.clear()
     s._setup_code["code"] = ""
-    s._edition_state.update(mtime=0.0, links=set(), hosts=set())
+    s._edition_state.update(mtime=0.0, links=set(), hosts=set(), generated="")
     s._refresh_state.update(running=False, last_rc=None, last_started=0.0)

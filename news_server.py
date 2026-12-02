@@ -119,7 +119,7 @@ JUNK_LINE = re.compile(r"(subscribe|sign (up|in)|log ?in|register|"
                        r"this article (is|has been)|your browser)", re.I)
 
 _edition_guard = threading.Lock()
-_edition_state = {"mtime": 0.0, "links": set(), "hosts": set()}
+_edition_state = {"mtime": 0.0, "links": set(), "hosts": set(), "generated": ""}
 _read_cache = {}          # url -> (expiry_ts, payload)
 _read_lock = threading.Lock()
 _read_semaphore = threading.BoundedSemaphore(3)
@@ -167,9 +167,10 @@ def _edition_index():
         return _edition_state
     with _edition_guard:
         if stat.st_mtime != _edition_state["mtime"]:
-            links, hosts = set(), set()
+            links, hosts, generated = set(), set(), ""
             try:
                 ed = json.loads((NEWS_DIR / "edition.json").read_text("utf-8"))
+                generated = str(ed.get("generated") or "")
                 groups = [ed.get("sections"), ed.get("curated")]
                 for sec in _iter_sections(groups):
                     u = sec.get("link", "")
@@ -179,7 +180,7 @@ def _edition_index():
                     hosts.add(urllib.parse.urlparse(u).netloc.lower())
             except Exception:
                 pass
-            _edition_state.update(mtime=stat.st_mtime, links=links, hosts=hosts)
+            _edition_state.update(mtime=stat.st_mtime, links=links, hosts=hosts, generated=generated)
     return _edition_state
 
 
@@ -687,15 +688,41 @@ def _catalog():
     return _fetch_mod.catalog_json()
 
 
-def _read_settings():
+class _SettingsUnreadable(Exception):
+    pass
+
+
+def _load_settings():
+    """settings.json as a dict, {} when there is none yet. Raises
+    _SettingsUnreadable when the file exists but cannot be used, so callers
+    that write it back never replace it (and the password in it) with {}."""
     try:
         data = json.loads(SETTINGS_PATH.read_text("utf-8"))
-        return data if isinstance(data, dict) else {}
     except FileNotFoundError:
         return {}
     except Exception as exc:
+        raise _SettingsUnreadable(str(exc)) from exc
+    if not isinstance(data, dict):
+        raise _SettingsUnreadable("it is not a JSON object")
+    return data
+
+
+def _read_settings():
+    """Lenient read for display and timings: an unreadable file counts as empty."""
+    try:
+        return _load_settings()
+    except _SettingsUnreadable as exc:
         sys.stderr.write("settings.json unreadable, ignoring it: %s\n" % exc)
         return {}
+
+
+def _settings_problem():
+    """Why settings.json cannot be used, or "" when it is fine (or absent)."""
+    try:
+        _load_settings()
+        return ""
+    except _SettingsUnreadable as exc:
+        return str(exc)
 
 
 def _write_settings(data):
@@ -810,8 +837,9 @@ def _settings_view():
                 key, _, msg = str(line).partition(": ")
                 errors[key] = msg
         generated = ed.get("generated_human", "")
+        generated_iso = ed.get("generated", "")
     except Exception:
-        generated = ""
+        generated = generated_iso = ""
     return {
         "fetch_ttl_seconds": _setting("fetch_ttl_seconds"),
         "refresh_cooldown_seconds": _setting("refresh_cooldown_seconds"),
@@ -820,6 +848,9 @@ def _settings_view():
         "catalog": _catalog(),
         "feed_errors": errors,
         "edition_generated": generated,
+        # the page formats this in the visitor's own time zone; the server's
+        # clock is usually UTC in Docker
+        "edition_generated_iso": generated_iso,
         "refresh": dict(_refresh_state),
         "password_from_env": bool(ENV_ADMIN_PASSWORD),
         "updated": data.get("updated", ""),
@@ -838,7 +869,9 @@ def _settings_view():
 # SameSite=Strict cookie; every admin POST also needs a custom header, which
 # a cross-site form or fetch cannot send without a CORS preflight we refuse.
 
-PBKDF2_ITERS = 240_000
+# OWASP's 2023 figure for PBKDF2-SHA256. Hashes made with fewer rounds are
+# upgraded the next time that password signs in.
+PBKDF2_ITERS = 600_000
 SESSION_TTL = 12 * 3600
 SESSION_COOKIE = "dm_admin"
 ADMIN_HEADER = "X-Daily-Marrow"
@@ -857,7 +890,32 @@ def _hash_password(password, salt=None, iters=PBKDF2_ITERS):
 
 
 def _password_set():
-    return bool(ENV_ADMIN_PASSWORD) or bool(_read_settings().get("admin"))
+    if ENV_ADMIN_PASSWORD:
+        return True
+    try:
+        return bool(_load_settings().get("admin"))
+    except _SettingsUnreadable:
+        # it may well hold a password: never drop back to first-run setup
+        return True
+
+
+def _upgrade_hash(password):
+    """Re-hash a stored password made with fewer rounds than PBKDF2_ITERS."""
+    if ENV_ADMIN_PASSWORD:
+        return
+    with _settings_lock:
+        try:
+            data = _load_settings()
+        except _SettingsUnreadable:
+            return
+        rec = data.get("admin") or {}
+        try:
+            if int(rec.get("iterations", 0)) >= PBKDF2_ITERS:
+                return
+        except (TypeError, ValueError):
+            pass
+        data["admin"] = _hash_password(password)
+        _write_settings(data)
 
 
 def _check_password(password):
@@ -1089,7 +1147,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._file("edition.json", base=NEWS_DIR)
             return
         if path == "/refresh-status":
-            self._send(json.dumps(_refresh_state), "application/json")
+            # "edition" lets an open front page notice that a newer one is out
+            status = dict(_refresh_state, edition=_edition_index()["generated"])
+            self._send(json.dumps(status), "application/json")
             return
         if path == "/settings":
             self._file("settings.html")
@@ -1223,14 +1283,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json({"ok": False, "error": "Bad request."}, 400)
             return
 
+        if path != "/api/settings/logout":
+            problem = _settings_problem()
+            if problem:
+                # signing in would fail on a missing hash and saving would
+                # overwrite the file, password included: refuse both
+                self._json({"ok": False, "error": (
+                    "settings.json on the server cannot be read (%s), so nothing can be "
+                    "signed in to or saved. Fix the file, or delete it to start again: the "
+                    "built-in feeds come back and a new setup code is printed on restart."
+                    % problem)}, 503)
+                return
+
         if path == "/api/settings/login":
             if not _login_rate_ok(self._client_ip()):
                 self._json({"ok": False, "error": "Too many attempts. Wait a few minutes."}, 429)
                 return
             if _password_set():
-                if not _check_password(str(body.get("password", ""))):
+                password = str(body.get("password", ""))
+                if not _check_password(password):
                     self._json({"ok": False, "error": "That password is not right."}, 403)
                     return
+                _upgrade_hash(password)
             else:
                 code = str(body.get("setup_code", "")).strip().lower()
                 new = str(body.get("new_password", ""))
@@ -1242,7 +1316,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self._json({"ok": False, "error": "Choose a password of at least 8 characters."}, 400)
                     return
                 with _settings_lock:
-                    data = _read_settings()
+                    data = _load_settings()
                     data["admin"] = _hash_password(new)
                     _write_settings(data)
                 _setup_code["code"] = ""
@@ -1275,7 +1349,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json({"ok": False, "errors": errors}, 400)
                 return
             with _settings_lock:
-                data = _read_settings()
+                data = _load_settings()
                 data["fetch_ttl_seconds"] = ttl
                 data["refresh_cooldown_seconds"] = cooldown
                 if sections is None:
@@ -1305,7 +1379,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "Choose a password of at least 8 characters."}, 400)
                 return
             with _settings_lock:
-                data = _read_settings()
+                data = _load_settings()
                 data["admin"] = _hash_password(new)
                 _write_settings(data)
             # sign out every other browser
@@ -1334,8 +1408,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         self._send("Not found.\n", "text/plain", 404)
 
+    def parse_request(self):
+        # a keep-alive connection reuses this handler: forget the previous
+        # request's headers, so a malformed one is never logged under them
+        self.headers = None
+        return super().parse_request()
+
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        # the visitor, not the reverse proxy in front (same rule as the rate
+        # limits); a request that failed before its headers were read has
+        # only the direct peer
+        try:
+            who = self._client_ip() if self.headers is not None else self.client_address[0]
+        except Exception:
+            who = self.client_address[0]
+        sys.stderr.write("%s - %s\n" % (who, fmt % args))
 
 
 class ThreadingServer(socketserver.ThreadingMixIn, socketserver.TCPServer):

@@ -6,7 +6,6 @@ normalizes them, and writes $NEWS_DIR/edition.json (default ~/.hermes/news) for 
 Pure stdlib. No AI anywhere.
 """
 
-import gzip
 import html
 import json
 import os
@@ -16,6 +15,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -292,12 +292,25 @@ def local(tag):
     return tag.rsplit("}", 1)[-1].lower()
 
 
+# The biggest feed in the built-in list is well under 1 MB. A feed past this
+# (or a gzip bomb) is cut off rather than allowed to eat the fetcher's memory.
+MAX_FEED_BYTES = 10 * 1024 * 1024
+
+
 def fetch(url, timeout=25):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read()
+        data = r.read(MAX_FEED_BYTES + 1)
+    if len(data) > MAX_FEED_BYTES:
+        raise ValueError("feed is larger than %d MB" % (MAX_FEED_BYTES // 2**20))
     if data[:2] == b"\x1f\x8b":  # some servers gzip without saying so
-        data = gzip.decompress(data)
+        try:
+            d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            data = d.decompress(data, MAX_FEED_BYTES + 1)
+        except zlib.error as exc:
+            raise ValueError("bad gzip data: %s" % exc) from exc
+        if len(data) > MAX_FEED_BYTES or d.unconsumed_tail:
+            raise ValueError("feed is larger than %d MB unpacked" % (MAX_FEED_BYTES // 2**20))
     return data
 
 

@@ -1,6 +1,7 @@
 """news_fetch.py: feed parsing, filtering and the edition it writes."""
 
 import contextlib
+import gzip
 import io
 import json
 import unittest
@@ -51,6 +52,49 @@ class ParseFeed(unittest.TestCase):
     def test_youtube_thumbnail(self):
         video = nf.parse_feed(atom_fixture())[1]
         self.assertEqual(video["image"], "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg")
+
+
+class FakeFeedResponse:
+    def __init__(self, body):
+        self.buf = io.BytesIO(body)
+
+    def read(self, n=-1):
+        return self.buf.read(n)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FetchLimits(unittest.TestCase):
+    def fetch(self, body):
+        with mock.patch.object(nf.urllib.request, "urlopen", return_value=FakeFeedResponse(body)):
+            return nf.fetch("https://feed.example/rss")
+
+    def test_normal_and_gzip(self):
+        feed = rss_fixture()
+        self.assertEqual(self.fetch(feed), feed)
+        self.assertEqual(self.fetch(gzip.compress(feed)), feed)
+
+    def test_too_large(self):
+        with self.assertRaisesRegex(ValueError, "larger than"):
+            self.fetch(b"<rss>" + b" " * nf.MAX_FEED_BYTES)
+
+    def test_gzip_bomb(self):
+        bomb = gzip.compress(b"<rss>" + b"\0" * (nf.MAX_FEED_BYTES * 3))
+        self.assertLess(len(bomb), nf.MAX_FEED_BYTES)   # small on the wire
+        with self.assertRaisesRegex(ValueError, "unpacked"):
+            self.fetch(bomb)
+
+    def test_bad_gzip(self):
+        with self.assertRaisesRegex(ValueError, "bad gzip"):
+            self.fetch(b"\x1f\x8b" + b"not really gzip")
+
+    def test_pull_reports_it_as_a_feed_error(self):
+        with mock.patch.object(nf, "fetch", side_effect=ValueError("feed is larger than 10 MB")):
+            self.assertEqual(nf.pull("Wire", "u", 48)[2], "feed is larger than 10 MB")
 
 
 class Pull(unittest.TestCase):

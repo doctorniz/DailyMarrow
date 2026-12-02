@@ -204,6 +204,13 @@ section{padding-top:clamp(34px,5vw,64px);scroll-margin-top:3.5rem}
 
 .loading{text-align:center;padding:5rem 0;color:var(--ink-2);font:italic 1rem/1.5 var(--serif)}
 
+/* ── "a newer edition is out" slip, pinned to the foot of the screen ── */
+.new-ed{position:fixed;z-index:90;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  background:var(--bg-2);border-top:2px solid var(--ink);padding:10px 12px 10px 18px;
+  box-shadow:0 14px 34px -10px var(--shadow);font:italic .98rem/1.4 var(--serif);color:var(--ink)}
+.new-ed[hidden]{display:none}
+
 footer{border-top:1px solid var(--rule);margin-top:clamp(48px,7vw,88px);
   padding:40px 0 max(40px,env(safe-area-inset-bottom))}
 footer .fin{display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between;align-items:baseline;
@@ -285,6 +292,11 @@ html.reader-on{overflow:hidden}
     <nav><a href="/">Front page</a> <a href="#sport" id="sportLink" hidden>Sport</a> <a href="/settings">Settings</a></nav>
     <span>Set from public RSS &amp; Atom wires &middot; nothing generated</span>
   </div></footer>
+
+  <div class="new-ed" id="newEd" role="status" hidden>
+    <span>A newer edition has been printed.</span>
+    <button class="button small" type="button" id="newEdBtn">Read it</button>
+  </div>
 </div>
 
 <div class="reader-shell" id="reader" hidden>
@@ -399,9 +411,26 @@ html.reader-on{overflow:hidden}
     upd();
   }
 
+  /* print date and time in the reader's own time zone: the server's clock is
+     often UTC (Docker), which put the wrong date on the masthead overnight */
+  function printed(ed){
+    var d = ed.generated ? new Date(ed.generated) : null;
+    if (!d || isNaN(d.getTime())) return {date: ed.masthead_date || '', time: ed.generated_human || ''};
+    var day = {weekday:'long', day:'2-digit', month:'long', year:'numeric'};
+    return {
+      date: d.toLocaleDateString(undefined, day),
+      time: d.toLocaleString(undefined, {weekday:'long', day:'2-digit', month:'long', year:'numeric',
+                                          hour:'2-digit', minute:'2-digit'})
+    };
+  }
+
+  var onScreen = '';   // "generated" of the edition being shown
+
   function render(ed){
-    document.getElementById('mdate').textContent = (ed.masthead_date || '').toUpperCase();
-    document.getElementById('mupdated').textContent = 'Printed at ' + (ed.generated_human || '');
+    var when = printed(ed);
+    onScreen = ed.generated || '';
+    document.getElementById('mdate').textContent = when.date.toUpperCase();
+    document.getElementById('mupdated').textContent = 'Printed ' + when.time;
     try {
       var no = Math.floor((new Date(ed.generated || Date.now()) - new Date(2026, 10, 8)) / 86400000) + 1;
       document.getElementById('dvol').textContent = 'Vol. I \u00b7 No. ' + (no > 0 ? no : 1);
@@ -460,15 +489,21 @@ html.reader-on{overflow:hidden}
       rdSrc = document.getElementById('rdSrc'), rdTitle = document.getElementById('rdTitle'),
       rdBy = document.getElementById('rdBy'), rdBody = document.getElementById('rdBody');
   var rdCache = {}, rdToken = 0, rdLast = null;
+  var page = document.querySelector('.wrap'), rdX = document.getElementById('rdX');
 
+  /* a real modal: focus moves in, and the page behind goes inert so Tab
+     cannot wander out to links the reader is covering */
   function rdShow(){
     reader.hidden = false; reader.classList.add('open');
     document.documentElement.classList.add('reader-on');
+    page.inert = true;
+    rdX.focus();
   }
   function rdHide(){
     rdToken++;
     reader.classList.remove('open'); reader.hidden = true;
     document.documentElement.classList.remove('reader-on');
+    page.inert = false;
     if(rdLast){ try { rdLast.focus(); } catch (e) {} rdLast = null; }
   }
   function rdFallback(u, why){
@@ -523,7 +558,7 @@ html.reader-on{overflow:hidden}
     e.preventDefault();
     rdOpen(u, a);
   });
-  document.getElementById('rdX').addEventListener('click', rdHide);
+  rdX.addEventListener('click', rdHide);
   document.getElementById('rbDro').addEventListener('click', rdHide);
   document.addEventListener('keydown', function(e){
     if((e.key === 'Escape' || e.key === 'Esc') && !reader.hidden) rdHide();
@@ -534,11 +569,32 @@ html.reader-on{overflow:hidden}
     .then(render)
     .catch(function(){ content.innerHTML = '<div class="loading">Could not load the edition &mdash; press <em>Refresh</em>.</div>'; });
 
+  /* a tab left open notices when the server prints a newer edition */
+  function checkForNew(){
+    if (document.hidden || !onScreen) return;
+    fetch('/refresh-status', {credentials:'include'}).then(function(r){ return r.json(); })
+      .then(function(st){
+        if (st.edition && st.edition !== onScreen && !st.running) document.getElementById('newEd').hidden = false;
+      }).catch(function(){});
+  }
+  setInterval(checkForNew, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', checkForNew);
+  document.getElementById('newEdBtn').addEventListener('click', function(){ location.reload(); });
+
   var btn = document.getElementById('refreshBtn');
+  function resetBtn(){ btn.disabled = false; btn.textContent = 'Refresh'; }
   btn.addEventListener('click', function(){
     btn.disabled = true; btn.textContent = 'Printing\u2026';
-    fetch('/refresh', {method:'POST', credentials:'include'}).then(poll)
-      .catch(function(){ btn.disabled = false; btn.textContent = 'Refresh'; });
+    fetch('/refresh', {method:'POST', credentials:'include'})
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+        if (res.started || res.running) { poll(); return; }
+        // still inside the cooldown: say so rather than reloading the same edition
+        var mins = Math.max(1, Math.ceil((res.retry_in || 0) / 60));
+        btn.textContent = 'Next print in ' + mins + ' min';
+        setTimeout(resetBtn, 5000);
+      })
+      .catch(resetBtn);
     function poll(){
       setTimeout(function(){
         fetch('/refresh-status', {credentials:'include'}).then(function(r){ return r.json(); })

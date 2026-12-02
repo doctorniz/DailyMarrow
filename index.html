@@ -288,7 +288,7 @@ html.reader-on{overflow:hidden}
   <main id="content"><div class="loading">Fetching today&rsquo;s edition&hellip;</div></main>
 
   <footer><div class="fin">
-    <span>Daily Marrow &middot; Brisbane</span>
+    <span id="place">Daily Marrow</span>
     <nav><a href="/">Front page</a> <a href="#sport" id="sportLink" hidden>Sport</a> <a href="/settings">Settings</a></nav>
     <span>Set from public RSS &amp; Atom wires &middot; nothing generated</span>
   </div></footer>
@@ -423,6 +423,21 @@ html.reader-on{overflow:hidden}
                                           hour:'2-digit', minute:'2-digit'})
     };
   }
+
+  /* the footer names the reader's city, taken from their time zone
+     ("Australia/Brisbane" -> "Brisbane"); zones like UTC name no city */
+  function placeName(){
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      var parts = tz.split('/');
+      if (parts.length < 2 || parts[0] === 'Etc') return '';
+      return parts[parts.length - 1].replace(/_/g, ' ');
+    } catch (e) { return ''; }
+  }
+  (function(){
+    var city = placeName();
+    if (city) document.getElementById('place').textContent = 'Daily Marrow · ' + city;
+  })();
 
   var onScreen = '';   // "generated" of the edition being shown
 

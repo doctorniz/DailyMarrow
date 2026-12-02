@@ -561,6 +561,7 @@ html.reader-on{overflow:hidden}
   }
   function rdOpen(u, anchor){
     rdLast = anchor; rdShow();
+    if(!rdInHistory()) history.pushState({reader:true}, '');
     var it = LINKS[u] || {};
     rdSrc.textContent = it.source || '';
     rdTitle.innerHTML = esc(it.title || '');
@@ -587,10 +588,28 @@ html.reader-on{overflow:hidden}
     e.preventDefault();
     rdOpen(u, a);
   });
-  rdX.addEventListener('click', rdHide);
-  document.getElementById('rbDro').addEventListener('click', rdHide);
+  /* the open reader is a step in the browser's history, so Back (the
+     Android back button or gesture, a mouse's back button) closes it
+     instead of leaving the page. Closing it any other way steps back too,
+     so the history does not fill up with spent reader entries. */
+  function rdInHistory(){ return !!(history.state && history.state.reader); }
+  function rdClose(){
+    if(reader.hidden) return;
+    if(rdInHistory()) history.back();   // popstate below does the hiding
+    else rdHide();
+  }
+  window.addEventListener('popstate', function(){
+    if(!reader.hidden){ rdHide(); return; }
+    // came forward onto a spent reader entry: skip back over it
+    if(rdInHistory()) history.back();
+  });
+  // a reload while the reader was open leaves its entry behind: clear it
+  if(rdInHistory()) history.replaceState(null, '');
+
+  rdX.addEventListener('click', rdClose);
+  document.getElementById('rbDro').addEventListener('click', rdClose);
   document.addEventListener('keydown', function(e){
-    if((e.key === 'Escape' || e.key === 'Esc') && !reader.hidden) rdHide();
+    if((e.key === 'Escape' || e.key === 'Esc') && !reader.hidden) rdClose();
   });
 
   fetch('/edition.json', {credentials:'include'})

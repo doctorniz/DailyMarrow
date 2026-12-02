@@ -40,6 +40,7 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 - **Newspaper layout.** A lead story with a halftone-screened picture, picture cards for each desk, and multi-column newsprint for the rest.
 - **Sectioned edition.** World, Australia, United Kingdom, United States, Europe, Middle East, Asia, Tech, Entertainment, Health and Sport out of the box, with a sticky section bar that tracks where you are.
 - **Pick your countries and sports.** Tick boxes on the settings page add a desk for Canada, India, New Zealand, Ireland and more, and choose which of 14 sports (football, cricket, both rugby codes, AFL, tennis, F1, NBA, NFL and others) fill the Sport desk.
+- **Weather row.** Choose a town in settings and a forecast row sits under the date: the next five days on desktop, just today on a phone. Forecasts come from [Open-Meteo](https://open-meteo.com/) (free, no API key) through the server, which caches them for 30 minutes, so readers' browsers never contact a third party.
 - **Fair mixing.** Stories are deduplicated across the whole edition and interleaved by source, so no single outlet dominates the top of a section.
 - **Built-in reader.** Click a story to read the extracted article text in a modal, with ads, navigation and paywall chrome stripped out, and a link back to the original.
 - **Fresh on its own.** Fetches on startup when the edition is missing or stale, and a **Refresh** button re-prints it on demand (rate limited, so it is safe to expose).
@@ -108,6 +109,7 @@ Feeds and timings are edited in the browser at **<http://localhost:5551/settings
 <summary>What you can change there</summary>
 
 - **Printing schedule.** How old the edition may get before it is re-printed automatically (checked on startup and once a minute; 0 turns this off), and the minimum gap between refreshes.
+- **Weather.** Search for a town or city, pick it, and choose Celsius or Fahrenheit. With no place chosen, the front page shows no weather row.
 - **Countries and sports.** Tick a country to give it its own desk, and tick the sports you follow to fill the Sport desk. Ticking only adds or removes the built-in feeds for that choice, so you can still edit them by hand underneath.
 - **Desks and feeds.** Add, remove, rename and reorder sections; set each section's id, kind (`news`, or `curated` to collect without showing) and story cap; add or remove feeds, each with a name, URL and maximum age in hours. Feeds that failed in the last edition are flagged next to their URL.
 - **Save & re-print now.** Saves and prints a fresh edition at once, skipping the refresh cooldown.
@@ -163,9 +165,11 @@ Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of 
 | `GET` | `/read?url=<link>` | Extracted article text for the reader modal. Only links that appear in the current edition are accepted. |
 | `POST` | `/refresh` | Starts a new fetch in the background. Returns `{"started": …, "running": …}`, plus `retry_in` while the cooldown is active. |
 | `GET` | `/refresh-status` | Whether a fetch is running, when the last one started, its exit code and the current edition's print time (open pages use it to offer a newer edition). |
+| `GET` | `/weather.json` | The forecast for the place chosen in settings, cached for 30 minutes. `{"enabled": false}` when none is chosen; `"unavailable": true` when Open-Meteo has not answered for three hours. |
 | `GET` | `/settings` | The settings page. |
 | `GET`, `POST` | `/api/settings` | Read or save settings. Needs an admin sign-in. |
 | `POST` | `/api/settings/login`, `/logout`, `/password` | Admin sign-in, sign-out and password change. |
+| `GET` | `/api/weather/search?q=<place>` | Place search for the weather setting, through Open-Meteo's geocoder. Needs an admin sign-in. |
 | `GET` | `/fonts/*`, `/favicon.*` | Static assets. |
 
 Nothing else is served, so the server source and `.git` folder are never exposed.

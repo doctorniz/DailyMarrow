@@ -210,6 +210,18 @@ section{padding-top:clamp(34px,5vw,64px);scroll-margin-top:3.5rem}
   background:var(--bg-2);border-top:2px solid var(--ink);padding:10px 12px 10px 18px;
   box-shadow:0 14px 34px -10px var(--shadow);font:italic .98rem/1.4 var(--serif);color:var(--ink)}
 .new-ed[hidden]{display:none}
+/* ── weather row ── */
+.wx{display:flex;align-items:baseline;gap:10px 22px;flex-wrap:wrap;padding:.55rem 0 .6rem;
+  border-bottom:1px solid var(--rule);font:.85rem/1.4 var(--sans);color:var(--ink-2)}
+.wx[hidden]{display:none}
+.wx-place{font:600 .8rem/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+.wx-days{display:flex;flex-wrap:wrap;gap:6px 26px;list-style:none;margin:0;padding:0;flex:1 1 auto;min-width:0}
+.wx-day{display:flex;gap:0 8px;align-items:baseline;flex-wrap:wrap;min-width:0}
+.wx-name{font-weight:600;color:var(--ink)}
+.wx-t{font-variant-numeric:tabular-nums;color:var(--ink)}
+.wx-src{font-size:.75rem;color:var(--ink-2);text-decoration:none;margin-left:auto}
+.wx-src:hover{color:var(--ink);text-decoration:underline}
+@media (max-width:640px){.wx-day:not(:first-child){display:none}.wx-src{margin-left:0}}
 
 footer{border-top:1px solid var(--rule);margin-top:clamp(48px,7vw,88px);
   padding:40px 0 max(40px,env(safe-area-inset-bottom))}
@@ -282,6 +294,8 @@ html.reader-on{overflow:hidden}
     <span class="mid" id="mdate">&mdash;</span>
     <span id="mupdated">&mdash;</span>
   </div>
+
+  <section class="wx" id="wx" aria-label="Weather" hidden></section>
 
   <nav class="cat-nav" id="chips"></nav>
 
@@ -583,6 +597,43 @@ html.reader-on{overflow:hidden}
     .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
     .then(render)
     .catch(function(){ content.innerHTML = '<div class="loading">Could not load the edition &mdash; press <em>Refresh</em>.</div>'; });
+
+  /* weather row: the location is set in settings; with none the row stays hidden.
+     Desktop shows the next few days, a phone only today. */
+  function wxDay(d, i){
+    if (i === 0) return 'Today';
+    var p = (d.date || '').split('-');
+    var dt = new Date(+p[0], +p[1] - 1, +p[2]);
+    return isNaN(dt.getTime()) ? '' : dt.toLocaleDateString(undefined, {weekday:'short'});
+  }
+  function renderWeather(w){
+    var row = document.getElementById('wx');
+    if (!w || !w.enabled || w.unavailable || !w.days || !w.days.length) { row.hidden = true; return; }
+    var deg = '°';
+    var html = '<span class="wx-place">' + esc(w.place) + '</span><ul class="wx-days">';
+    w.days.forEach(function(d, i){
+      var temps = (d.hi != null ? d.hi + deg : '') + (d.lo != null ? ' / ' + d.lo + deg : '');
+      var now = (i === 0 && w.now && w.now.temp != null) ? '<span class="wx-now">Now ' + w.now.temp + deg + '</span>' : '';
+      html += '<li class="wx-day"><span class="wx-name">' + esc(wxDay(d, i)) + '</span>' + now +
+        '<span class="wx-sky">' + esc(d.sky) + '</span>' +
+        '<span class="wx-t">' + esc(temps) + '</span>' +
+        (d.rain != null ? '<span class="wx-rain">' + d.rain + '% rain</span>' : '') + '</li>';
+    });
+    html += '</ul><a class="wx-src" href="https://open-meteo.com/" rel="noopener" target="_blank">Weather: Open-Meteo</a>';
+    row.innerHTML = html;
+    row.setAttribute('aria-label', 'Weather for ' + (w.place || 'your area') + ', in ' + (w.unit === 'F' ? 'Fahrenheit' : 'Celsius'));
+    row.hidden = false;
+  }
+  function loadWeather(){
+    if (document.hidden) return;
+    fetch('/weather.json', {credentials:'include'})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(renderWeather)
+      .catch(function(){ renderWeather(null); });
+  }
+  loadWeather();
+  setInterval(loadWeather, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', loadWeather);
 
   /* a tab left open notices when the server prints a newer edition */
   function checkForNew(){

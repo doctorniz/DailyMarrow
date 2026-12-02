@@ -169,6 +169,16 @@ input.bad{border-color:var(--bad)}
 .chip input{margin:0;width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
 .chip.on{border-color:var(--ink);background:var(--bg-2);color:var(--ink)}
 
+/* ── weather ── */
+.wx-find{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-top:6px}
+.wx-find .f{flex:1 1 16rem;min-width:0}
+.wx-results{margin-top:12px}
+.wx-results:empty{display:none}
+.wx-results button.chip{background:none;font:inherit}
+.wx-unit{border:0;margin:18px 0 0;padding:0;min-width:0}
+.wx-unit legend{font:500 .7rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);
+  margin-bottom:.6rem;padding:0}
+
 .server{width:100%;border-collapse:collapse;font-size:.92rem}
 .server th,.server td{text-align:left;padding:.5rem .6rem .5rem 0;border-bottom:1px solid var(--rule);vertical-align:top}
 .server th{font:500 .74rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink-2);white-space:nowrap}
@@ -250,6 +260,27 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
           <p class="note">Stops visitors hammering the feeds through the Refresh button. Saving with &ldquo;re-print now&rdquo; skips it.</p>
         </div>
       </div>
+    </section>
+
+    <section class="block" aria-labelledby="hWeather">
+      <div class="sec-head">
+        <h2 id="hWeather">Weather</h2>
+        <span class="aside"><button class="linkish" type="button" id="wxOff" hidden>Turn the weather row off</button></span>
+      </div>
+      <p class="note" id="wxNow"></p>
+      <form class="wx-find" id="wxForm" autocomplete="off">
+        <label class="f"><span>Find a town or city</span><input type="search" id="wxQuery" maxlength="80" placeholder="e.g. Brisbane" spellcheck="false"></label>
+        <button class="button ghost small" type="submit" id="wxFind">Search</button>
+        <span class="msg" id="wxMsg" role="status"></span>
+      </form>
+      <div class="chips wx-results" id="wxResults"></div>
+      <fieldset class="wx-unit"><legend>Temperatures in</legend>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="wxUnit" value="celsius" id="wxC"> Celsius</label>
+          <label class="chip"><input type="radio" name="wxUnit" value="fahrenheit" id="wxF"> Fahrenheit</label>
+        </div>
+      </fieldset>
+      <p class="note">Forecasts come from <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a>. The server asks for them every 30 minutes, so readers&rsquo; browsers never contact it.</p>
     </section>
 
     <section class="block" aria-labelledby="hPicks" id="picksBlock">
@@ -397,7 +428,9 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       ttl: Math.round(d.fetch_ttl_seconds / 60),
       cooldown: Math.round(d.refresh_cooldown_seconds / 60),
       sections: JSON.parse(JSON.stringify(d.sections || [])),
-      custom: !!d.custom_feeds
+      custom: !!d.custom_feeds,
+      weather: d.weather ? JSON.parse(JSON.stringify(d.weather)) : null,
+      wxUnit: d.weather ? d.weather.unit : 'celsius'
     };
     feedErrors = d.feed_errors || {};
     if (d.catalog) catalog = d.catalog;
@@ -411,6 +444,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       rows.appendChild(el('tr', {}, [el('th', {text:k}), el('td', {text:String(d.server[k])})]));
     });
     renderDesks();
+    renderWeather();
     setDirty(false);
     $('errors').hidden = true;
   }
@@ -605,6 +639,50 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
   $('ttl').addEventListener('input', function(){ setDirty(true); });
   $('cooldown').addEventListener('input', function(){ setDirty(true); });
 
+  /* ── weather ── */
+  function renderWeather(){
+    var w = state.weather;
+    $('wxNow').textContent = w
+      ? 'The front page shows the forecast for ' + w.name + '.'
+      : 'Off. Choose a place and the front page shows a forecast row under the date.';
+    $('wxOff').hidden = !w;
+    var unit = (w && w.unit) || state.wxUnit || 'celsius';
+    $('wxC').checked = unit === 'celsius'; $('wxF').checked = unit === 'fahrenheit';
+    $('wxC').parentNode.classList.toggle('on', unit === 'celsius');
+    $('wxF').parentNode.classList.toggle('on', unit === 'fahrenheit');
+  }
+  function pickPlace(p){
+    state.weather = {name: p.name, latitude: p.latitude, longitude: p.longitude,
+                     unit: (state.weather && state.weather.unit) || state.wxUnit || 'celsius'};
+    $('wxResults').innerHTML = ''; $('wxMsg').textContent = ''; $('wxQuery').value = '';
+    renderWeather(); setDirty(true);
+  }
+  $('wxForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var q = $('wxQuery').value.trim(), m = $('wxMsg'), list = $('wxResults');
+    list.innerHTML = '';
+    if (q.length < 2) { m.textContent = 'Type at least two letters.'; return; }
+    m.textContent = 'Searching…'; $('wxFind').disabled = true;
+    api('/api/weather/search?q=' + encodeURIComponent(q)).then(function(d){
+      $('wxFind').disabled = false;
+      if (d._status === 401) { showLogin(false); return; }
+      if (!d.ok) { m.textContent = d.error || 'The search failed.'; return; }
+      if (!d.results.length) { m.textContent = 'No place by that name.'; return; }
+      m.textContent = 'Pick one:';
+      d.results.forEach(function(p){
+        list.appendChild(el('button', {type:'button', 'class':'chip', text:p.name, on:{click:function(){ pickPlace(p); }}}));
+      });
+    }).catch(function(){ $('wxFind').disabled = false; m.textContent = 'The server did not answer.'; });
+  });
+  ['wxC', 'wxF'].forEach(function(id){
+    $(id).addEventListener('change', function(){
+      state.wxUnit = $(id).value;
+      if (state.weather) state.weather.unit = $(id).value;
+      renderWeather(); setDirty(true);
+    });
+  });
+  $('wxOff').addEventListener('click', function(){ state.weather = null; renderWeather(); setDirty(true); });
+
   /* ── save ── */
   function setDirty(v){
     dirty = v;
@@ -628,6 +706,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       fetch_ttl_seconds: Math.round(Number($('ttl').value) * 60),
       refresh_cooldown_seconds: Math.round(Number($('cooldown').value) * 60),
       sections: restore ? null : state.sections,
+      weather: state.weather,
       refresh_now: !!reprint
     };
     $('saveBtn').disabled = $('saveRefreshBtn').disabled = true;

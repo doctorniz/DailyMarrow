@@ -7,8 +7,8 @@ import _support as T
 
 s = T.server
 
-GOOD = {"id": "world", "title": "World", "kind": "news", "cap": 10, "feeds": [
-    {"name": "BBC", "url": "https://feeds.example/rss", "max_age_hours": 36}]}
+GOOD = {"id": "world", "title": "World", "kind": "news", "cap": 10, "enabled": True, "feeds": [
+    {"name": "BBC", "url": "https://feeds.example/rss", "max_age_hours": 36, "enabled": True}]}
 
 
 def section(**changes):
@@ -53,11 +53,14 @@ class ValidateSections(unittest.TestCase):
         self.assertEqual(out[0]["id"], "middle-east-africa")
 
     def test_whole_list(self):
-        self.assertInvalid([], "at least one section")
-        self.assertInvalid("nope", "at least one section")
-        self.assertInvalid([section(id="s%d" % i) for i in range(41)], "At most 40")
-        many = [section(id="s%d" % i, feeds=[feed(name="f%d" % j) for j in range(31)]) for i in range(10)]
-        self.assertInvalid(many, "At most 300 feeds")
+        self.assertInvalid([], "at least one category")
+        self.assertInvalid("nope", "at least one category")
+        self.assertInvalid([section(id="s%d" % i) for i in range(101)], "At most 100")
+        self.assertValid([section(id="s%d" % i) for i in range(100)])
+        many = [section(id="s%d" % i, feeds=[feed(name="f%d" % j) for j in range(101)]) for i in range(10)]
+        self.assertInvalid(many, "At most 1000 feeds")
+        self.assertValid([section(id="s%d" % i, feeds=[feed(name="f%d" % j) for j in range(100)])
+                          for i in range(10)])
 
     def test_section_fields(self):
         self.assertInvalid(["x"], "malformed")
@@ -65,7 +68,23 @@ class ValidateSections(unittest.TestCase):
         self.assertInvalid([section(id="Bad Id!")], "a-z, 0-9")
         self.assertInvalid([section(), section(title="Other")], "used twice")
         self.assertInvalid([section(kind="video")], "unknown kind")
-        self.assertInvalid([section(feeds=[])], "at least one feed")
+        self.assertInvalid([section(feeds=[])], "at least one category that has a feed")
+        self.assertInvalid([section(feeds="x")], "feed list is malformed")
+
+    def test_on_and_off(self):
+        # older settings have no flags: everything counts as on
+        old = section(); del old["enabled"]; del old["feeds"][0]["enabled"]
+        self.assertEqual(self.assertValid([old]), [GOOD])
+        # empty and switched-off categories are kept, so long as something is on
+        out = self.assertValid([section(), section(id="new", title="New", feeds=[]),
+                                section(id="off", title="Off", enabled=False),
+                                section(id="half", title="Half", feeds=[feed(), feed(name="B", enabled=False)])])
+        self.assertEqual([s_["enabled"] for s_ in out], [True, True, False, True])
+        self.assertEqual([f["enabled"] for f in out[3]["feeds"]], [True, False])
+        self.assertInvalid([section(enabled=False)], "Turn on at least one")
+        self.assertInvalid([section(feeds=[feed(enabled=False)])], "Turn on at least one")
+        self.assertInvalid([section(enabled="yes")], "true or false")
+        self.assertInvalid([section(feeds=[feed(enabled=1)])], "true or false")
 
     def test_cap(self):
         for bad in (0, 61, "10", True, 5.5, None):

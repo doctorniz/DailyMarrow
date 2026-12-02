@@ -28,6 +28,7 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [Settings page](#settings-page)
+- [Backups](#backups)
 - [Server options](#server-options)
 - [HTTP endpoints](#http-endpoints)
 - [How it works](#how-it-works)
@@ -44,7 +45,7 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 - **Fair mixing.** Stories are deduplicated across the whole edition and interleaved by source, so no single outlet dominates the top of a section.
 - **Built-in reader.** Click a story to read the extracted article text in a modal, with ads, navigation and paywall chrome stripped out, and a link back to the original.
 - **Fresh on its own.** Fetches on startup when the edition is missing or stale, and a **Refresh** button re-prints it on demand (rate limited, so it is safe to expose).
-- **Settings page.** Edit feeds, sections and refresh timings at `/settings`, behind an admin password. Saved on the server and applied without a restart.
+- **Settings page.** At `/settings`, behind an admin password: tick and drag categories into order, add as many feeds and categories as you like, and back up or import everything as one OPML file. Saved on the server and applied without a restart.
 - **Light and dark themes.** Follows the system setting, with a toggle that is remembered per browser.
 - **Responsive.** Three columns on desktop, two on tablets (≤ 900 px) and one on phones (≤ 640 px).
 - **Zero dependencies.** Runs on a stock Python 3.11 install or as a small Docker container.
@@ -108,13 +109,24 @@ Feeds and timings are edited in the browser at **<http://localhost:5551/settings
 <details>
 <summary>What you can change there</summary>
 
-- **Printing schedule.** How old the edition may get before it is re-printed automatically (checked on startup and once a minute; 0 turns this off), and the minimum gap between refreshes.
+The page has two tabs.
+
+**Basic**
+
+- **Categories.** Tick the categories that go in the edition and drag them into the order you want on the front page (the handle also moves with the arrow keys, Home and End). Open a category to tick which of its feeds are used. Switched-off categories and feeds stay in your list, ready to turn back on, but are not fetched.
+- **Countries and sports.** Tick a country to add a category for it, and tick the sports you follow to fill the Sport category. Ticking only adds or removes the built-in feeds for that choice, so you can still edit them under Advanced.
 - **Weather.** Search for a town or city, pick it, and choose Celsius or Fahrenheit. With no place chosen, the front page shows no weather row.
-- **Countries and sports.** Tick a country to give it its own desk, and tick the sports you follow to fill the Sport desk. Ticking only adds or removes the built-in feeds for that choice, so you can still edit them by hand underneath.
-- **Desks and feeds.** Add, remove, rename and reorder sections; set each section's id, kind (`news`, or `curated` to collect without showing) and story cap; add or remove feeds, each with a name, URL and maximum age in hours. Feeds that failed in the last edition are flagged next to their URL.
-- **Save & re-print now.** Saves and prints a fresh edition at once, skipping the refresh cooldown.
-- **Restore the built-in feeds.** Drops your feed list and goes back to the defaults in `news_fetch.py`.
+- **Printing schedule.** How old the edition may get before it is re-printed automatically (checked on startup and once a minute; 0 turns this off), and the minimum gap between refreshes.
 - **Admin password.** Change it, which also signs out every other browser.
+
+**Advanced**
+
+- **Add a feed.** Paste a feed address, give it a name (or let it take the site's), and put it in any category, or in a new one made on the spot. Up to 1,000 feeds in 100 categories.
+- **Categories and feeds.** Rename and remove categories; set each one's id, kind (`news`, or `curated` to collect without showing) and story cap; edit each feed's name, URL and maximum age in hours, or move it to another category. Feeds that failed in the last edition are flagged.
+- **Back up and import.** Download your saved settings as one XML file, and load one back. See [Backups](#backups).
+- **Restore the built-in feeds.** Drops your feed list and goes back to the defaults in `news_fetch.py`.
+
+**Save** and **Save & re-print now** (which prints a fresh edition at once, skipping the refresh cooldown) cover both tabs.
 
 </details>
 
@@ -133,6 +145,17 @@ The page changes how the server behaves, so it is behind an admin password.
 - Passwords are stored as salted PBKDF2-SHA256 hashes in `settings.json`, which is written readable by the server's user only. Sign-ins last 12 hours, use an `HttpOnly`, `SameSite=Strict` cookie, and are limited to 10 attempts per IP every 10 minutes. If you expose the site to the internet, serve it over HTTPS (for example behind nginx) so the password is not sent in the clear. When the proxy passes `X-Forwarded-Proto: https` (nginx: `proxy_set_header X-Forwarded-Proto $scheme;`) and is listed in `NEWS_TRUSTED_PROXIES`, the sign-in cookie is also marked `Secure`.
 - Forgot the password? Delete the `"admin"` entry from `settings.json` (or the whole file) and restart; a new setup code is printed.
 - If `settings.json` gets damaged (say, by a bad hand edit), the settings page refuses to sign in or save rather than overwrite it, and says why. Fix the file, or delete it and restart.
+
+## Backups
+
+**Advanced → Back up & import** downloads `daily-marrow-settings-<date>.xml`. It is an [OPML 2.0](http://opml.org/spec2.opml) file, the format feed readers use for subscription lists: each category is an outline holding its feeds. Daily Marrow's own details (category ids, kinds and story caps, what is switched on, each feed's maximum age, the printing timings and the weather location) are kept in attributes under the `urn:daily-marrow:settings:1` namespace, which other readers ignore. The order of the categories is the order in the file. The admin password is never written to it.
+
+Importing a file shows it on the settings page without saving it, so you can look it over first. Either:
+
+- **Replace my settings** with the file, or
+- **Add its feeds to mine**: categories are matched by id or name, feeds already present (same URL) are skipped, and your timings and weather stay as they are.
+
+OPML exported from other feed readers works too. Top-level folders become categories, feeds in deeper folders join their top-level folder, and feeds outside any folder go into an "Imported" category. Files over 4 MB, files that declare a DOCTYPE or entities, and entries that are not `http(s)` addresses are refused.
 
 ## Server options
 
@@ -169,6 +192,8 @@ Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of 
 | `GET` | `/settings` | The settings page. |
 | `GET`, `POST` | `/api/settings` | Read or save settings. Needs an admin sign-in. |
 | `POST` | `/api/settings/login`, `/logout`, `/password` | Admin sign-in, sign-out and password change. |
+| `GET` | `/api/settings/export` | The settings as an OPML backup file. Needs an admin sign-in. |
+| `POST` | `/api/settings/import` | Reads an OPML or backup file (sent as the request body) and returns it as a draft for the settings page, without saving. Needs an admin sign-in. |
 | `GET` | `/api/weather/search?q=<place>` | Place search for the weather setting, through Open-Meteo's geocoder. Needs an admin sign-in. |
 | `GET` | `/fonts/*`, `/favicon.*` | Static assets. |
 

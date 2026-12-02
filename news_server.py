@@ -35,6 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HOME = Path.home()
@@ -657,6 +658,9 @@ ENV_DEFAULTS = {
 }
 ENV_ADMIN_PASSWORD = os.environ.get("NEWS_ADMIN_PASSWORD", "")
 SECTION_KINDS = ("news", "curated")
+# generous ceilings: they only keep a print from running for hours
+MAX_SECTIONS = 100
+MAX_FEEDS = 1000
 _settings_lock = threading.Lock()
 
 
@@ -763,10 +767,10 @@ def _validate_sections(raw):
     """Clean the feed list sent by the settings page. Returns (sections, errors)."""
     errors = []
     if not isinstance(raw, list) or not raw:
-        return None, ["Add at least one section."]
-    if len(raw) > 40:
-        return None, ["At most 40 sections."]
-    out, ids, n_feeds = [], set(), 0
+        return None, ["Add at least one category."]
+    if len(raw) > MAX_SECTIONS:
+        return None, ["At most %d categories." % MAX_SECTIONS]
+    out, ids, n_feeds, live = [], set(), 0, False
     for i, sec in enumerate(raw, 1):
         if not isinstance(sec, dict):
             errors.append("Section %d is malformed." % i)
@@ -789,10 +793,13 @@ def _validate_sections(raw):
         cap = _int_in(sec.get("cap"), 1, 60)
         if cap is None:
             errors.append("%s: show between 1 and 60 stories." % label)
+        enabled = sec.get("enabled", True)
+        if not isinstance(enabled, bool):
+            errors.append("%s: on/off must be true or false." % label)
         feeds, names = [], set()
-        raw_feeds = sec.get("feeds")
-        if not isinstance(raw_feeds, list) or not raw_feeds:
-            errors.append("%s needs at least one feed." % label)
+        raw_feeds = sec.get("feeds", [])
+        if not isinstance(raw_feeds, list):
+            errors.append("%s: the feed list is malformed." % label)
             raw_feeds = []
         for j, f in enumerate(raw_feeds, 1):
             if not isinstance(f, dict):
@@ -812,11 +819,18 @@ def _validate_sections(raw):
                 errors.append("%s: the URL must start with http:// or https://." % flabel)
             if age is None:
                 errors.append("%s: max age must be 1 to 8760 hours." % flabel)
-            feeds.append({"name": name, "url": url, "max_age_hours": age})
+            f_on = f.get("enabled", True)
+            if not isinstance(f_on, bool):
+                errors.append("%s: on/off must be true or false." % flabel)
+            feeds.append({"name": name, "url": url, "max_age_hours": age, "enabled": f_on is not False})
+            live = live or (enabled is not False and f_on is not False)
         n_feeds += len(feeds)
-        out.append({"id": sid, "title": title, "kind": kind, "cap": cap, "feeds": feeds})
-    if n_feeds > 300:
-        errors.append("At most 300 feeds in total.")
+        out.append({"id": sid, "title": title, "kind": kind, "cap": cap,
+                    "enabled": enabled is not False, "feeds": feeds})
+    if n_feeds > MAX_FEEDS:
+        errors.append("At most %d feeds in total." % MAX_FEEDS)
+    if not errors and not live:
+        errors.append("Turn on at least one category that has a feed turned on.")
     return (None if errors else out), errors
 
 
@@ -1016,6 +1030,203 @@ def _geocode(query):
                           if isinstance(p, str) and p and p not in parts[:i])
         out.append({"name": label[:120], "latitude": lat, "longitude": lon})
     return out
+
+
+# ------------------------------------------------------------ backup (XML)
+# Settings back up to an OPML 2.0 file: categories are outlines holding feed
+# outlines, so any feed reader can import the feeds too. What OPML has no
+# words for (ids, story caps, on/off, max ages, timings, weather) rides along
+# in the dm: namespace. The admin password is never written to it. Import
+# also takes plain OPML from other readers and fills in defaults.
+
+DM_NS = "urn:daily-marrow:settings:1"
+SETTINGS_BODY_MAX = 4 * 1024 * 1024
+IMPORT_DEFAULT_CAP = 10
+IMPORT_DEFAULT_AGE = 48
+ET.register_namespace("dm", DM_NS)
+
+
+def _dm(name):
+    return "{%s}%s" % (DM_NS, name)
+
+
+def _effective_settings(data):
+    """settings.json with the defaults filled in, as the backup records it."""
+    return {
+        "fetch_ttl_seconds": _setting("fetch_ttl_seconds"),
+        "refresh_cooldown_seconds": _setting("refresh_cooldown_seconds"),
+        "sections": data.get("sections") or _default_sections(),
+        "weather": _weather_location(data),
+    }
+
+
+def _settings_xml(data):
+    eff = _effective_settings(data)
+    root = ET.Element("opml", {"version": "2.0"})
+    head = ET.SubElement(root, "head")
+    ET.SubElement(head, "title").text = "Daily Marrow settings"
+    ET.SubElement(head, "dateCreated").text = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
+    ET.SubElement(head, _dm("settings"), {
+        "fetchTtlSeconds": str(eff["fetch_ttl_seconds"]),
+        "refreshCooldownSeconds": str(eff["refresh_cooldown_seconds"]),
+    })
+    w = eff["weather"]
+    if w:
+        ET.SubElement(head, _dm("weather"), {
+            "name": w["name"], "latitude": str(w["latitude"]),
+            "longitude": str(w["longitude"]), "unit": w.get("unit", "celsius")})
+    body = ET.SubElement(root, "body")
+    for sec in eff["sections"]:
+        cat = ET.SubElement(body, "outline", {
+            "text": sec["title"], "title": sec["title"],
+            _dm("id"): sec["id"], _dm("kind"): sec.get("kind", "news"),
+            _dm("cap"): str(sec["cap"]),
+            _dm("enabled"): "true" if sec.get("enabled", True) else "false"})
+        for f in sec.get("feeds") or []:
+            age = f["max_age_hours"]
+            ET.SubElement(cat, "outline", {
+                "type": "rss", "text": f["name"], "title": f["name"], "xmlUrl": f["url"],
+                _dm("maxAgeHours"): str(int(age) if float(age).is_integer() else age),
+                _dm("enabled"): "true" if f.get("enabled", True) else "false"})
+    ET.indent(root)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n"
+
+
+class _ImportError(ValueError):
+    pass
+
+
+def _xml_number(val, cast=float):
+    try:
+        return cast(val) if val not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def _parse_settings_xml(raw):
+    """An uploaded backup (or any OPML file) -> (draft settings, notes).
+    The draft is not saved: the settings page shows it for review first.
+    Raises _ImportError with a reason the page can show."""
+    if len(raw) > SETTINGS_BODY_MAX:
+        raise _ImportError("The file is larger than 4 MB.")
+    # OPML never needs a DTD; refusing one rules out entity expansion tricks
+    if re.search(rb"<!(DOCTYPE|ENTITY)", raw, re.I):
+        raise _ImportError("The file declares a DOCTYPE or entities, which a settings file never needs.")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise _ImportError("The file is not valid XML (%s)." % exc) from exc
+    if root.tag != "opml" or root.find("body") is None:
+        raise _ImportError("The file is not an OPML or Daily Marrow backup.")
+
+    draft, notes = {}, []
+    head = root.find("head")
+    if head is not None:
+        st = head.find(_dm("settings"))
+        if st is not None:
+            ttl = _xml_number(st.get("fetchTtlSeconds"), int)
+            cd = _xml_number(st.get("refreshCooldownSeconds"), int)
+            if ttl is not None:
+                draft["fetch_ttl_seconds"] = ttl
+            if cd is not None:
+                draft["refresh_cooldown_seconds"] = cd
+        w = head.find(_dm("weather"))
+        if w is None and st is not None:
+            draft["weather"] = None  # a Daily Marrow backup made with the weather off
+        elif w is not None:
+            draft["weather"] = {"name": w.get("name", ""), "unit": w.get("unit", "celsius"),
+                                "latitude": _xml_number(w.get("latitude")),
+                                "longitude": _xml_number(w.get("longitude"))}
+
+    sections, by_key, ids = [], {}, set()
+    skipped = 0
+
+    def category(el):
+        title = (el.get("title") or el.get("text") or "").strip()[:60] if el is not None else ""
+        title = title or "Imported"
+        key = (el.get(_dm("id")) or title.lower()) if el is not None else "imported"
+        if key in by_key:
+            return by_key[key]
+        sid = (el.get(_dm("id")) or "") if el is not None else ""
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", sid):
+            sid = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:28] or "desk"
+        base, n = sid, 2
+        while sid in ids:
+            sid = "%s-%d" % (base[:28], n)
+            n += 1
+        ids.add(sid)
+        cap = _xml_number(el.get(_dm("cap")), int) if el is not None else None
+        sec = {"id": sid, "title": title,
+               "kind": (el.get(_dm("kind")) if el is not None else None) or "news",
+               "cap": cap if cap is not None else IMPORT_DEFAULT_CAP,
+               "enabled": (el.get(_dm("enabled")) if el is not None else None) != "false",
+               "feeds": []}
+        by_key[key] = sec
+        sections.append(sec)
+        return sec
+
+    def walk(el, folder):
+        nonlocal skipped
+        for child in el.findall("outline"):
+            url = (child.get("xmlUrl") or "").strip()
+            if not url:
+                # a folder: its feeds go to the nearest folder that is a category.
+                # Top-level folders are categories; deeper ones fold into theirs.
+                if folder is None:
+                    category(child)  # keep empty categories from our own backups
+                walk(child, child if folder is None else folder)
+                continue
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                skipped += 1
+                continue
+            sec = category(folder)
+            name = (child.get("title") or child.get("text") or parsed.netloc).strip()[:80] or parsed.netloc
+            taken = {f["name"].lower() for f in sec["feeds"]}
+            if any(f["url"] == url for f in sec["feeds"]):
+                continue
+            base, n = name, 2
+            while name.lower() in taken:
+                name = "%s (%d)" % (base[:74], n)
+                n += 1
+            age = _xml_number(child.get(_dm("maxAgeHours")))
+            sec["feeds"].append({"name": name, "url": url,
+                                 "max_age_hours": age if age is not None else IMPORT_DEFAULT_AGE,
+                                 "enabled": child.get(_dm("enabled")) != "false"})
+
+    walk(root.find("body"), None)
+    if not any(s["feeds"] for s in sections):
+        raise _ImportError("The file has no RSS or Atom feeds in it.")
+    draft["sections"] = sections
+    if skipped:
+        notes.append("%d %s without an http(s) address %s skipped."
+                     % (skipped, "entry" if skipped == 1 else "entries", "was" if skipped == 1 else "were"))
+    return draft, notes
+
+
+def _check_import(draft):
+    """Run an imported draft through the same checks as a save.
+    Returns (clean draft, errors)."""
+    errors = []
+    out = {}
+    sections, sec_errors = _validate_sections(draft["sections"])
+    errors += sec_errors
+    out["sections"] = sections
+    if "fetch_ttl_seconds" in draft:
+        ttl = _int_in(draft["fetch_ttl_seconds"], 0, 7 * 86400)
+        if ttl is None or 0 < ttl < 300:
+            errors.append("Edition max age in the file must be off, or between 5 minutes and 7 days.")
+        out["fetch_ttl_seconds"] = ttl
+    if "refresh_cooldown_seconds" in draft:
+        cd = _int_in(draft["refresh_cooldown_seconds"], 60, 86400)
+        if cd is None:
+            errors.append("Refresh cooldown in the file must be between 1 minute and 24 hours.")
+        out["refresh_cooldown_seconds"] = cd
+    if "weather" in draft:
+        w, w_errors = _validate_weather(draft["weather"])
+        errors += w_errors
+        out["weather"] = w
+    return (None if errors else out), errors
 
 
 # ------------------------------------------------------------- admin access
@@ -1314,6 +1525,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/settings":
             self._file("settings.html")
             return
+        if path == "/api/settings/export":
+            if not self._authed():
+                self._json({"ok": False, "error": "Please sign in again."}, 401)
+                return
+            name = "daily-marrow-settings-%s.xml" % time.strftime("%Y-%m-%d")
+            self._send(_settings_xml(_read_settings()), "application/xml; charset=utf-8",
+                       headers={"Content-Disposition": 'attachment; filename="%s"' % name})
+            return
         if path == "/api/weather/search":
             if not self._authed():
                 self._json({"ok": False, "error": "Please sign in again."}, 401)
@@ -1432,15 +1651,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return {"Set-Cookie": "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s"
                 % (SESSION_COOKIE, token, max_age, "; Secure" if self._via_https() else "")}
 
-    def _body_json(self, limit=512 * 1024):
+    def _body_bytes(self, limit):
         try:
             n = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             n = -1
         if n < 0 or n > limit:
             return None
+        return self.rfile.read(n)
+
+    def _body_json(self, limit=512 * 1024):
+        raw = self._body_bytes(limit)
+        if raw is None:
+            return None
         try:
-            data = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+            data = json.loads(raw.decode("utf-8") or "{}")
         except Exception:
             return None
         return data if isinstance(data, dict) else None
@@ -1450,7 +1675,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._unread_body()
             self._json({"ok": False, "error": "Missing request header."}, 403)
             return
-        body = self._body_json()
+        big = path in ("/api/settings", "/api/settings/import") and self._authed()
+        limit = SETTINGS_BODY_MAX if big else 512 * 1024
+        if path == "/api/settings/import":
+            raw = self._body_bytes(limit)
+            body = {} if raw is not None else None
+        else:
+            body = self._body_json(limit)
         if body is None:
             # may have bailed out before reading the body
             self.close_connection = self._linger = True
@@ -1546,6 +1777,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             view = _settings_view()
             view.update(ok=True, auth=True, refresh_started=started)
             self._json(view)
+            return
+
+        if path == "/api/settings/import":
+            try:
+                draft, notes = _parse_settings_xml(raw)
+            except _ImportError as exc:
+                self._json({"ok": False, "errors": [str(exc)]}, 400)
+                return
+            clean, errors = _check_import(draft)
+            if errors:
+                self._json({"ok": False, "errors": ["The file was read, but: " + e for e in errors[:20]]}, 400)
+                return
+            n = sum(len(sec["feeds"]) for sec in clean["sections"])
+            self._json({"ok": True, "draft": clean, "notes": notes,
+                        "summary": {"categories": len(clean["sections"]), "feeds": n}})
             return
 
         if path == "/api/settings/password":

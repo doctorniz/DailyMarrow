@@ -230,11 +230,19 @@ def sections_to_json(sections):
 
 
 def sections_from_json(data):
-    """settings.json sections -> the tuple shape main() works with."""
+    """settings.json sections -> the tuple shape main() works with. Categories
+    and feeds switched off on the settings page are left out, and so is a
+    category with no feeds left."""
     out = []
     for sec in data:
-        feeds = [(f["name"], f["url"], float(f["max_age_hours"])) for f in sec.get("feeds", [])]
-        out.append((sec["id"], sec["title"], sec.get("kind", "news"), feeds, int(sec["cap"])))
+        # read every field first, so a damaged entry fails even when it is off
+        row = (sec["id"], sec["title"], sec.get("kind", "news"), int(sec["cap"]))
+        feeds = [(f["name"], f["url"], float(f["max_age_hours"])) for f in sec.get("feeds", [])
+                 if f.get("enabled", True) is not False]
+        if feeds and sec.get("enabled", True) is not False:
+            out.append(row[:3] + (feeds, row[3]))
+    if not out:
+        raise ValueError("every category or feed is switched off")
     return out
 
 

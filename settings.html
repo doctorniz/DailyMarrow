@@ -141,20 +141,23 @@ input.bad{border-color:var(--bad)}
 .icon:disabled{opacity:.3;cursor:default}
 .icon.del:hover{color:var(--bad);border-color:var(--bad)}
 .feeds{margin-top:14px;border-top:1px solid var(--rule)}
-.feed{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2.6fr) 6.5rem auto;gap:10px;
+.feed{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2.3fr) 5.5rem minmax(0,1fr) auto;gap:10px;
   align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
 .feed input{padding:.45rem .55rem;font-size:.9rem}
 .feed .err{grid-column:1 / -1;font:italic .85rem/1.4 var(--serif);color:var(--bad);overflow-wrap:anywhere}
-.feeds-head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2.6fr) 6.5rem 32px;gap:10px;
+.feeds-head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2.3fr) 5.5rem minmax(0,1fr) 32px;gap:10px;
   padding:8px 0 2px;font:500 .66rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
 .add-feed{margin-top:10px}
+.feeds .empty{padding:10px 0;border-bottom:1px solid var(--rule)}
 @media (max-width:760px){
   .desk-head{grid-template-columns:repeat(2,minmax(0,1fr))}
   .desk-head .title{grid-column:1 / -1}
   .desk-tools{grid-column:1 / -1;justify-content:flex-end}
   .feeds-head{display:none}
-  .feed{grid-template-columns:minmax(0,1fr) 6rem 32px}
+  .feed{grid-template-columns:minmax(0,1fr) 5.5rem 32px}
   .feed .url{grid-column:1 / -1;grid-row:2}
+  .feed .feed-cat{grid-column:1 / -1;grid-row:3}
+  .feed .del{grid-column:3;grid-row:1}
 }
 
 /* ── country & sport picks ── */
@@ -178,6 +181,58 @@ input.bad{border-color:var(--bad)}
 .wx-unit{border:0;margin:18px 0 0;padding:0;min-width:0}
 .wx-unit legend{font:500 .7rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);
   margin-bottom:.6rem;padding:0}
+
+/* ── tabs ── */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tabs{display:flex;gap:4px;margin-top:clamp(18px,3vw,28px);border-bottom:1px solid var(--rule)}
+.tab{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:.7rem 1.1rem .6rem;
+  font:600 .82rem/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.linkish.inline{font:inherit;color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent)}
+.sub-h{font:600 1.1rem/1.2 var(--serif);margin-bottom:.4rem}
+
+/* ── categories: order and on/off ── */
+.cats{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--rule)}
+.cat{border-bottom:1px solid var(--rule);background:var(--bg)}
+.cat-row{display:flex;align-items:center;gap:10px;padding:8px 0;min-width:0}
+.grip{flex:none;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--ink-2);
+  font:400 1.2rem/1 var(--sans);cursor:grab;touch-action:none;display:inline-flex;align-items:center;justify-content:center}
+.grip:hover,.grip:focus-visible{color:var(--ink);background:var(--bg-2)}
+.grip-sample{font-family:var(--sans);font-style:normal}
+.cat-on{display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:0;cursor:pointer}
+.cat-on input{flex:none;width:17px;height:17px;margin:0;accent-color:var(--accent);cursor:pointer}
+.cat-title{font:500 1.05rem/1.25 var(--serif);overflow-wrap:anywhere}
+.cat-tag{font:italic .85rem/1.3 var(--serif);color:var(--ink-2)}
+.cat-meta{flex:none;font-size:.82rem;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.cat.off .cat-title,.cat.off .cat-meta{color:var(--ink-2);text-decoration:line-through;text-decoration-color:var(--rule)}
+.cat-feeds{padding:4px 0 14px 44px}
+.cat-feeds .bulk{display:flex;gap:16px;margin-bottom:10px}
+.chip.failed{border-style:dashed}
+.chip .why{font:italic .8rem/1 var(--serif);color:var(--bad)}
+.cat.dragging{position:relative;z-index:5;background:var(--bg-2);box-shadow:0 12px 28px -14px var(--shadow)}
+.cat.dragging .grip{cursor:grabbing}
+body.dragging{user-select:none;cursor:grabbing}
+@media (max-width:640px){.cat-feeds{padding-left:0}.cat-meta{display:none}}
+
+/* ── add a feed ── */
+.add-form{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.3fr) minmax(0,1.3fr) auto;gap:12px 14px;align-items:end}
+.add-form #addNewWrap{grid-column:3}
+.add-form #addNewWrap:not([hidden]) ~ .add-go{grid-column:4;grid-row:2}
+.feed select{padding:.45rem .5rem;font-size:.88rem}
+@media (max-width:760px){
+  .add-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .add-form .add-url{grid-column:1 / -1}
+  .add-form #addNewWrap{grid-column:auto}
+  .add-form #addNewWrap:not([hidden]) ~ .add-go{grid-column:auto;grid-row:auto}
+}
+
+/* ── backup ── */
+input[type=file]{width:100%;min-width:0;font:400 .9rem/1.3 var(--sans);color:var(--ink-2)}
+.import-mode{border:0;margin:14px 0 12px;padding:0;min-width:0}
+.import-mode legend{font:500 .7rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);
+  margin-bottom:.6rem;padding:0}
+#importMsg ul{margin:.3rem 0 0;padding-left:1.1rem}
 
 .server{width:100%;border-collapse:collapse;font-size:.92rem}
 .server th,.server td{text-align:left;padding:.5rem .6rem .5rem 0;border-bottom:1px solid var(--rule);vertical-align:top}
@@ -246,19 +301,25 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       <p class="note">Changes are saved to <span class="mono">settings.json</span> next to the edition and take effect straight away, with no restart or rebuild.</p>
     </div>
 
-    <section class="block" aria-labelledby="hSchedule">
-      <div class="sec-head"><h2 id="hSchedule">Printing schedule</h2></div>
-      <div class="row2">
-        <div>
-          <label class="f"><span>Re-print when the edition is older than</span>
-            <span class="unit"><input type="number" id="ttl" min="0" max="10080" step="1"><em>minutes</em></span></label>
-          <p class="note">Checked on startup and once a minute. Use 0 to print only when someone presses Refresh.</p>
-        </div>
-        <div>
-          <label class="f"><span>Minimum gap between refreshes</span>
-            <span class="unit"><input type="number" id="cooldown" min="1" max="1440" step="1"><em>minutes</em></span></label>
-          <p class="note">Stops visitors hammering the feeds through the Refresh button. Saving with &ldquo;re-print now&rdquo; skips it.</p>
-        </div>
+    <div class="tabs" role="tablist" aria-label="Settings">
+      <button class="tab" type="button" role="tab" id="tabBasic" aria-controls="panelBasic" aria-selected="true">Basic</button>
+      <button class="tab" type="button" role="tab" id="tabAdvanced" aria-controls="panelAdvanced" aria-selected="false" tabindex="-1">Advanced</button>
+    </div>
+
+    <div class="panel" role="tabpanel" id="panelBasic" aria-labelledby="tabBasic">
+    <section class="block" aria-labelledby="hCats">
+      <div class="sec-head"><h2 id="hCats">Categories</h2></div>
+      <p class="note">Tick what goes in the edition and drag <span class="grip-sample" aria-hidden="true">⠿</span> to set the order on the front page (or focus the handle and use the arrow keys). Open a category to choose its feeds. New categories and feeds are added under <button class="linkish inline" type="button" id="toAdvanced">Advanced</button>.</p>
+      <ol class="cats" id="cats"></ol>
+      <p class="sr-only" id="catLive" aria-live="polite"></p>
+    </section>
+
+    <section class="block" aria-labelledby="hPicks" id="picksBlock">
+      <div class="sec-head"><h2 id="hPicks">Countries &amp; sports</h2></div>
+      <p class="note">Tick a country to add a category for it, and the sports you follow to fill the Sport category. Their feeds are built in; edit them under Advanced.</p>
+      <div class="picks">
+        <fieldset><legend>Countries</legend><div class="chips" id="countryPicks"></div></fieldset>
+        <fieldset><legend>Sports</legend><div class="chips" id="sportPicks"></div></fieldset>
       </div>
     </section>
 
@@ -283,23 +344,20 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       <p class="note">Forecasts come from <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a>. The server asks for them every 30 minutes, so readers&rsquo; browsers never contact it.</p>
     </section>
 
-    <section class="block" aria-labelledby="hPicks" id="picksBlock">
-      <div class="sec-head"><h2 id="hPicks">Countries &amp; sports</h2></div>
-      <p class="note">Tick a country to give it its own desk, and the sports you follow to fill the Sport desk. Their feeds appear under Desks &amp; feeds below, where you can still edit them.</p>
-      <div class="picks">
-        <fieldset><legend>Country desks</legend><div class="chips" id="countryPicks"></div></fieldset>
-        <fieldset><legend>Sports</legend><div class="chips" id="sportPicks"></div></fieldset>
+    <section class="block" aria-labelledby="hSchedule">
+      <div class="sec-head"><h2 id="hSchedule">Printing schedule</h2></div>
+      <div class="row2">
+        <div>
+          <label class="f"><span>Re-print when the edition is older than</span>
+            <span class="unit"><input type="number" id="ttl" min="0" max="10080" step="1"><em>minutes</em></span></label>
+          <p class="note">Checked on startup and once a minute. Use 0 to print only when someone presses Refresh.</p>
+        </div>
+        <div>
+          <label class="f"><span>Minimum gap between refreshes</span>
+            <span class="unit"><input type="number" id="cooldown" min="1" max="1440" step="1"><em>minutes</em></span></label>
+          <p class="note">Stops visitors hammering the feeds through the Refresh button. Saving with &ldquo;re-print now&rdquo; skips it.</p>
+        </div>
       </div>
-    </section>
-
-    <section class="block" aria-labelledby="hDesks">
-      <div class="sec-head">
-        <h2 id="hDesks">Desks &amp; feeds</h2>
-        <span class="aside"><button class="linkish" type="button" id="restoreBtn">Restore the built-in feeds</button></span>
-      </div>
-      <p class="note" id="feedSource"></p>
-      <div id="desks"></div>
-      <p style="margin-top:18px"><button class="button ghost small" type="button" id="addDesk">+ Add a desk</button></p>
     </section>
 
     <section class="block" aria-labelledby="hPw" id="pwSection">
@@ -314,11 +372,64 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       </form>
     </section>
 
+    </div>
+
+    <div class="panel" role="tabpanel" id="panelAdvanced" aria-labelledby="tabAdvanced" hidden>
+    <section class="block" aria-labelledby="hAdd">
+      <div class="sec-head"><h2 id="hAdd">Add a feed</h2></div>
+      <form class="add-form" id="addForm" autocomplete="off" novalidate>
+        <label class="f add-url"><span>Feed address</span><input type="url" id="addUrl" placeholder="https://example.com/feed.xml" spellcheck="false"></label>
+        <label class="f"><span>Name</span><input type="text" id="addName" maxlength="80" placeholder="Taken from the address if blank"></label>
+        <label class="f"><span>Category</span><select id="addCat"></select></label>
+        <label class="f" id="addNewWrap" hidden><span>New category</span><input type="text" id="addNew" maxlength="60" placeholder="e.g. Science"></label>
+        <div class="add-go"><button class="button small" type="submit">Add feed</button></div>
+      </form>
+      <p class="msg" id="addMsg" role="status"></p>
+      <p class="note">Add as many as you like, up to 1,000 feeds in 100 categories. New feeds and categories start switched on; untick them under Basic.</p>
+    </section>
+
+    <section class="block" aria-labelledby="hDesks">
+      <div class="sec-head">
+        <h2 id="hDesks">Categories &amp; feeds</h2>
+        <span class="aside"><button class="linkish" type="button" id="restoreBtn">Restore the built-in feeds</button></span>
+      </div>
+      <p class="note" id="feedSource"></p>
+      <div id="desks"></div>
+      <p style="margin-top:18px"><button class="button ghost small" type="button" id="addDesk">+ Add a category</button></p>
+    </section>
+
+    <section class="block" aria-labelledby="hBackup">
+      <div class="sec-head"><h2 id="hBackup">Back up &amp; import</h2></div>
+      <div class="row2">
+        <div>
+          <h3 class="sub-h">Back up</h3>
+          <p class="note">Downloads your saved settings as one XML (OPML) file: categories, feeds, what is switched on, the order, timings and weather. The admin password is never in it, and feed readers can import the same file.</p>
+          <p class="msg" id="backupDirty" hidden>You have unsaved changes. Save first to include them.</p>
+          <p><a class="button ghost small" id="backupBtn" href="/api/settings/export" download>Download backup</a></p>
+        </div>
+        <div>
+          <h3 class="sub-h">Import</h3>
+          <p class="note">Load a Daily Marrow backup, or an OPML file from another feed reader. Nothing is saved until you press Save, so you can look it over first.</p>
+          <label class="f"><span>File</span><input type="file" id="importFile" accept=".xml,.opml,application/xml,text/xml,text/x-opml"></label>
+          <fieldset class="import-mode"><legend>What to do with it</legend>
+            <div class="chips">
+              <label class="chip on"><input type="radio" name="importMode" value="replace" id="impReplace" checked> Replace my settings</label>
+              <label class="chip"><input type="radio" name="importMode" value="merge" id="impMerge"> Add its feeds to mine</label>
+            </div>
+          </fieldset>
+          <p><button class="button ghost small" type="button" id="importBtn">Import</button></p>
+          <div class="msg" id="importMsg" role="status"></div>
+        </div>
+      </div>
+    </section>
+
     <section class="block" aria-labelledby="hServer">
       <div class="sec-head"><h2 id="hServer">Server</h2></div>
       <p class="note" style="margin-bottom:12px">These are read when the server starts, so they stay as environment variables (see <span class="mono">docker-compose.yml</span>). Change them there and restart.</p>
       <table class="server"><tbody id="serverRows"></tbody></table>
     </section>
+
+    </div>
 
     <div class="savebar">
       <span class="status" id="saveStatus">All changes saved.</span>
@@ -459,8 +570,8 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
 
   function feedSourceNote(){
     $('feedSource').textContent = state.custom
-      ? 'Using your own feed list. The first desk with stories becomes the lead. Desks of kind “curated” are collected but not shown on the page.'
-      : 'Using the built-in feed list from news_fetch.py. Saving here makes it your own copy. The first desk with stories becomes the lead.';
+      ? 'Using your own feed list. Order and on/off are set under Basic. Categories of kind “curated” are collected but not shown on the page.'
+      : 'Using the built-in feed list from news_fetch.py. Saving here makes it your own copy. Order and on/off are set under Basic.';
   }
 
   /* ── desks ── */
@@ -471,6 +582,8 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     var box = $('desks'); box.innerHTML = '';
     state.sections.forEach(function(sec, i){ box.appendChild(deskNode(sec, i)); });
     renderPicks();
+    renderCats();
+    renderAddCats();
   }
 
   /* ── country & sport picks: shortcuts that add or remove catalog feeds ── */
@@ -516,11 +629,11 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       // after the last country desk, else after World, else at the top
       var at = 0;
       state.sections.forEach(function(s, j){ if (s.id === 'world' || isCountry(s.id)) at = j + 1; });
-      state.sections.splice(at, 0, {id:c.id, title:c.title, kind:'news', cap:c.cap, feeds:clone(c.feeds)});
+      state.sections.splice(at, 0, {id:c.id, title:c.title, kind:'news', cap:c.cap, enabled:true, feeds:clone(c.feeds)});
     } else if (!on && i >= 0) {
       var known = urlsOf(c.feeds);
       var own = state.sections[i].feeds.filter(function(f){ return known.indexOf(f.url) < 0; }).length;
-      if (own && !confirmRemove('the ' + state.sections[i].title + ' desk, including ' + own +
+      if (own && !confirmRemove('the ' + state.sections[i].title + ' category, including ' + own +
                                 (own === 1 ? ' feed' : ' feeds') + ' you added')) { renderPicks(); return; }
       state.sections.splice(i, 1);
     }
@@ -531,7 +644,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     var sd = catalog.sport_desk, desk = sportDesk(), urls = urlsOf(sp.feeds);
     if (on) {
       if (!desk) {
-        desk = {id:sd.id, title:sd.title, kind:'news', cap:sd.cap, feeds:[]};
+        desk = {id:sd.id, title:sd.title, kind:'news', cap:sd.cap, enabled:true, feeds:[]};
         // before the first curated desk, else at the end
         var at = state.sections.length;
         for (var j = 0; j < state.sections.length; j++) if (state.sections[j].kind === 'curated') { at = j; break; }
@@ -556,8 +669,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
   function field(label, input, cls){ return el('label', {'class':'f' + (cls ? ' ' + cls : '')}, [el('span', {text:label}), input]); }
 
   function deskNode(sec, i){
-    var n = state.sections.length;
-    var title = el('input', {type:'text', maxlength:'60', value:sec.title || '', 'aria-label':'Desk title'});
+    var title = el('input', {type:'text', maxlength:'60', value:sec.title || '', 'aria-label':'Category title'});
     var idIn = el('input', {type:'text', maxlength:'32', value:sec.id || '', spellcheck:'false', 'class':'mono'});
     var kind = el('select', {}, [el('option', {value:'news', text:'News'}), el('option', {value:'curated', text:'Curated (hidden)'})]);
     kind.value = sec.kind || 'news';
@@ -573,41 +685,60 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     cap.addEventListener('input', function(){ sec.cap = Number(cap.value); setDirty(true); });
 
     var tools = el('div', {'class':'desk-tools'}, [
-      el('button', {'class':'icon', type:'button', title:'Move up', 'aria-label':'Move desk up', on:{click:function(){ move(i, -1); }}}, [document.createTextNode('↑')]),
-      el('button', {'class':'icon', type:'button', title:'Move down', 'aria-label':'Move desk down', on:{click:function(){ move(i, 1); }}}, [document.createTextNode('↓')]),
-      el('button', {'class':'icon del', type:'button', title:'Remove desk', 'aria-label':'Remove desk', on:{click:function(){
-        if (!confirmRemove('the ' + (sec.title || 'untitled') + ' desk and its ' + (sec.feeds || []).length + ' feeds')) return;
+      el('button', {'class':'icon del', type:'button', title:'Remove category', 'aria-label':'Remove category', on:{click:function(){
+        var nf = (sec.feeds || []).length;
+        if (nf && !confirmRemove('the ' + (sec.title || 'untitled') + ' category and its ' + nf + (nf === 1 ? ' feed' : ' feeds'))) return;
         state.sections.splice(i, 1); renderDesks(); setDirty(true);
       }}}, [document.createTextNode('×')])
     ]);
-    tools.children[0].disabled = i === 0;
-    tools.children[1].disabled = i === n - 1;
 
     var feeds = el('div', {'class':'feeds'}, [el('div', {'class':'feeds-head'}, [
-      el('span', {text:'Source'}), el('span', {text:'Feed URL'}), el('span', {text:'Max age (h)'}), el('span')])]);
-    (sec.feeds = sec.feeds || []).forEach(function(f, j){ feeds.appendChild(feedNode(sec, f, j)); });
+      el('span', {text:'Source'}), el('span', {text:'Feed URL'}), el('span', {text:'Max age (h)'}),
+      el('span', {text:'Category'}), el('span')])]);
+    (sec.feeds = sec.feeds || []).forEach(function(f, j){ feeds.appendChild(feedNode(sec, f, j, i)); });
+    if (!sec.feeds.length) feeds.appendChild(el('p', {'class':'note empty', text:'No feeds yet.'}));
 
     return el('div', {'class':'desk'}, [
       el('div', {'class':'desk-head'}, [
-        field('Desk', title, 'title'), field('Id', idIn), field('Kind', kind), field('Stories', cap), tools
+        field('Category', title, 'title'), field('Id', idIn), field('Kind', kind), field('Stories', cap), tools
       ]),
       feeds,
       el('button', {'class':'linkish add-feed', type:'button', text:'+ Add a feed', on:{click:function(){
-        sec.feeds.push({name:'', url:'', max_age_hours:48}); renderDesks(); setDirty(true);
+        sec.feeds.push({name:'', url:'', max_age_hours:48, enabled:true}); renderDesks(); setDirty(true);
         var inputs = $('desks').children[i].querySelectorAll('.feed input'); inputs[inputs.length - 3].focus();
       }}})
     ]);
   }
 
-  function feedNode(sec, f, j){
+  function feedNode(sec, f, j, i){
     var name = el('input', {type:'text', maxlength:'80', value:f.name || '', placeholder:'Source name', 'aria-label':'Source name'});
     var url = el('input', {type:'url', value:f.url || '', placeholder:'https://…/rss.xml', spellcheck:'false', 'aria-label':'Feed URL'});
     var age = el('input', {type:'number', min:'1', max:'8760', value:f.max_age_hours || 48, 'aria-label':'Max age in hours'});
     name.addEventListener('input', function(){ f.name = name.value; setDirty(true); });
     url.addEventListener('input', function(){ f.url = url.value.trim(); setDirty(true); });
     age.addEventListener('input', function(){ f.max_age_hours = Number(age.value); setDirty(true); });
+    // the category list is filled in on first use: with hundreds of feeds,
+    // a full <select> on every row would make each redraw slow
+    var cat = el('select', {'class':'feed-cat', 'aria-label':'Category for this feed'},
+                 [el('option', {value:String(i), text:sec.title || 'Untitled'})]);
+    function fillCats(){
+      if (cat.options.length > 1) return;
+      cat.innerHTML = '';
+      state.sections.forEach(function(s, k){ cat.appendChild(el('option', {value:String(k), text:s.title || 'Untitled'})); });
+      cat.value = String(i);
+    }
+    cat.addEventListener('focus', fillCats);
+    cat.addEventListener('mousedown', fillCats);
+    cat.addEventListener('change', function(){
+      var to = state.sections[Number(cat.value)];
+      if (!to || to === sec) return;
+      sec.feeds.splice(j, 1);
+      f.name = uniqueName(to, f.name || '');
+      (to.feeds = to.feeds || []).push(f);
+      renderDesks(); setDirty(true);
+    });
     var row = el('div', {'class':'feed'}, [
-      name, el('span', {'class':'url'}, [url]), age,
+      name, el('span', {'class':'url'}, [url]), age, cat,
       el('button', {'class':'icon del', type:'button', title:'Remove feed', 'aria-label':'Remove feed', on:{click:function(){
         sec.feeds.splice(j, 1); renderDesks(); setDirty(true);
       }}}, [document.createTextNode('×')])
@@ -619,16 +750,10 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     return row;
   }
 
-  function move(i, d){
-    var s = state.sections, j = i + d;
-    if (j < 0 || j >= s.length) return;
-    var t = s[i]; s[i] = s[j]; s[j] = t;
-    renderDesks(); setDirty(true);
-  }
   function confirmRemove(what){ return window.confirm('Remove ' + what + '?'); }
 
   $('addDesk').addEventListener('click', function(){
-    state.sections.push({id:'', title:'', kind:'news', cap:10, feeds:[{name:'', url:'', max_age_hours:48}]});
+    state.sections.push({id:'', title:'', kind:'news', cap:10, enabled:true, feeds:[]});
     renderDesks(); setDirty(true);
     var desks = $('desks').children; desks[desks.length - 1].querySelector('input').focus();
   });
@@ -683,12 +808,311 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
   });
   $('wxOff').addEventListener('click', function(){ state.weather = null; renderWeather(); setDirty(true); });
 
+  /* ── tabs ── */
+  var TABS = ['Basic', 'Advanced'];
+  function showTab(name, focus){
+    TABS.forEach(function(t){
+      var on = t === name, tab = $('tab' + t);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
+      $('panel' + t).hidden = !on;
+    });
+    if (focus) $('tab' + name).focus();
+    if (state) renderDesks();
+    try { history.replaceState(null, '', name === 'Advanced' ? '#advanced' : location.pathname + location.search); } catch (e) {}
+  }
+  TABS.forEach(function(t, i){
+    $('tab' + t).addEventListener('click', function(){ showTab(t); });
+    $('tab' + t).addEventListener('keydown', function(e){
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      showTab(TABS[(i + d + TABS.length) % TABS.length], true);
+    });
+  });
+  $('toAdvanced').addEventListener('click', function(){ showTab('Advanced', true); });
+  if (location.hash === '#advanced') showTab('Advanced');
+
+  /* ── categories (Basic): on/off, feeds, drag to order ── */
+  var openCats = [];   // section objects whose feed list is open
+  function isOn(x){ return x.enabled !== false; }
+  function announce(t){ $('catLive').textContent = t; }
+
+  function renderCats(){
+    var list = $('cats'), n = state.sections.length;
+    list.innerHTML = '';
+    state.sections.forEach(function(sec, i){ list.appendChild(catNode(sec, i, n)); });
+  }
+
+  function catMeta(sec){
+    var all = (sec.feeds || []).length, on = (sec.feeds || []).filter(isOn).length;
+    if (!all) return 'no feeds yet';
+    return on === all ? all + (all === 1 ? ' feed' : ' feeds') : on + ' of ' + all + ' feeds';
+  }
+
+  function catNode(sec, i, n){
+    var name = sec.title || 'Untitled';
+    var li = el('li', {'class':'cat' + (isOn(sec) ? '' : ' off'), 'data-i':String(i)});
+    var grip = el('button', {type:'button', 'class':'grip',
+      'aria-label':'Move ' + name + ', position ' + (i + 1) + ' of ' + n + '. Drag, or use the arrow keys.'},
+      [document.createTextNode('⠿')]);
+    var box = el('input', {type:'checkbox'});
+    box.checked = isOn(sec);
+    var meta = el('span', {'class':'cat-meta', text:catMeta(sec)});
+    box.addEventListener('change', function(){
+      sec.enabled = box.checked;
+      li.classList.toggle('off', !box.checked);
+      setDirty(true);
+    });
+    var open = openCats.indexOf(sec) >= 0;
+    var more = el('button', {type:'button', 'class':'linkish', 'aria-expanded':open ? 'true' : 'false',
+      text:open ? 'Hide feeds' : 'Feeds'});
+    var label = el('label', {'class':'cat-on'}, [box, el('span', {'class':'cat-title', text:name})]);
+    if (sec.kind === 'curated') label.appendChild(el('span', {'class':'cat-tag', text:'collected, not shown'}));
+    li.appendChild(el('div', {'class':'cat-row'}, [grip, label, meta, more]));
+
+    var panel = el('div', {'class':'cat-feeds'});
+    panel.hidden = !open;
+    if (open) fillCatFeeds(panel, sec, meta);
+    li.appendChild(panel);
+    more.addEventListener('click', function(){
+      var k = openCats.indexOf(sec), show = k < 0;
+      if (show) { openCats.push(sec); fillCatFeeds(panel, sec, meta); } else openCats.splice(k, 1);
+      panel.hidden = !show;
+      more.setAttribute('aria-expanded', show ? 'true' : 'false');
+      more.textContent = show ? 'Hide feeds' : 'Feeds';
+    });
+
+    grip.addEventListener('keydown', function(e){
+      var to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 :
+               e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      if (to < 0 || to >= n || to === i) return;
+      var moved = state.sections.splice(i, 1)[0];
+      state.sections.splice(to, 0, moved);
+      renderDesks(); setDirty(true);
+      $('cats').children[to].querySelector('.grip').focus();
+      announce(name + ' moved to position ' + (to + 1) + ' of ' + n + '.');
+    });
+    grip.addEventListener('pointerdown', function(e){ startDrag(e, li, grip); });
+    return li;
+  }
+
+  function fillCatFeeds(panel, sec, meta){
+    panel.innerHTML = '';
+    var feeds = sec.feeds || [];
+    if (!feeds.length) {
+      panel.appendChild(el('p', {'class':'note', text:'No feeds in this category yet. Add some under Advanced.'}));
+      return;
+    }
+    var chips = el('div', {'class':'chips'});
+    function setAll(on){
+      feeds.forEach(function(f){ f.enabled = on; });
+      fillCatFeeds(panel, sec, meta); meta.textContent = catMeta(sec); setDirty(true);
+    }
+    panel.appendChild(el('div', {'class':'bulk'}, [
+      el('button', {type:'button', 'class':'linkish', text:'All on', on:{click:function(){ setAll(true); }}}),
+      el('button', {type:'button', 'class':'linkish', text:'All off', on:{click:function(){ setAll(false); }}})
+    ]));
+    feeds.forEach(function(f){
+      var c = chip(f.name || f.url, isOn(f), function(on){
+        f.enabled = on; c.classList.toggle('on', on); meta.textContent = catMeta(sec); setDirty(true);
+      });
+      var err = feedErrors[(sec.id || '') + '/' + (f.name || '')];
+      if (err) {
+        c.classList.add('failed');
+        c.setAttribute('title', 'Last print failed: ' + err);
+        c.appendChild(el('span', {'class':'why', text:'failed'}));
+      }
+      chips.appendChild(c);
+    });
+    panel.appendChild(chips);
+  }
+
+  // Pointer drag (mouse, pen and touch alike): the row follows the pointer
+  // through the list, and the new order is kept when it is let go.
+  function startDrag(e, li, grip){
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    var list = $('cats'), before = [].map.call(list.children, function(c){ return c.getAttribute('data-i'); }).join();
+    li.classList.add('dragging'); document.body.classList.add('dragging');
+    try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    function move(ev){
+      var y = ev.clientY, rows = [].filter.call(list.children, function(c){ return c !== li; });
+      var target = null;
+      for (var k = 0; k < rows.length; k++) {
+        var r = rows[k].getBoundingClientRect();
+        if (y < r.top + r.height / 2) { target = rows[k]; break; }
+      }
+      if (target ? li.nextSibling !== target : list.lastChild !== li) list.insertBefore(li, target);
+      if (y < 60) window.scrollBy(0, -14);
+      else if (y > window.innerHeight - 60) window.scrollBy(0, 14);
+    }
+    function end(){
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', end);
+      grip.removeEventListener('pointercancel', end);
+      li.classList.remove('dragging'); document.body.classList.remove('dragging');
+      var order = [].map.call(list.children, function(c){ return Number(c.getAttribute('data-i')); });
+      if (order.join() === before) return;
+      var old = state.sections;
+      state.sections = order.map(function(k){ return old[k]; });
+      var to = order.indexOf(Number(li.getAttribute('data-i')));
+      renderDesks(); setDirty(true);
+      announce((state.sections[to].title || 'Category') + ' moved to position ' + (to + 1) + ' of ' + order.length + '.');
+    }
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  }
+
+  /* ── add a feed (Advanced) ── */
+  function uniqueId(title){
+    var base = slug(title) || 'category', id = base, n = 2;
+    while (deskIndex(id) >= 0) id = base.slice(0, 28) + '-' + n++;
+    return id;
+  }
+  function uniqueName(sec, name){
+    var taken = (sec.feeds || []).map(function(f){ return (f.name || '').toLowerCase(); });
+    var out = name, n = 2;
+    while (taken.indexOf(out.toLowerCase()) >= 0) out = name.slice(0, 74) + ' (' + n++ + ')';
+    return out;
+  }
+  function newCategory(title){
+    var sec = {id:uniqueId(title), title:title, kind:'news', cap:10, enabled:true, feeds:[]};
+    // before the first curated category, else at the end
+    var at = state.sections.length;
+    for (var j = 0; j < state.sections.length; j++) if (state.sections[j].kind === 'curated') { at = j; break; }
+    state.sections.splice(at, 0, sec);
+    return sec;
+  }
+  function renderAddCats(){
+    var sel = $('addCat'), keep = sel.value;
+    sel.innerHTML = '';
+    state.sections.forEach(function(sec, i){ sel.appendChild(el('option', {value:String(i), text:sec.title || 'Untitled'})); });
+    sel.appendChild(el('option', {value:'new', text:'+ New category…'}));
+    sel.value = keep && (keep === 'new' || state.sections[Number(keep)]) ? keep : (state.sections.length ? '0' : 'new');
+    $('addNewWrap').hidden = sel.value !== 'new';
+  }
+  $('addCat').addEventListener('change', function(){
+    $('addNewWrap').hidden = $('addCat').value !== 'new';
+    if ($('addCat').value === 'new') $('addNew').focus();
+  });
+  $('addForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var m = $('addMsg'); m.className = 'msg'; m.textContent = '';
+    var raw = $('addUrl').value.trim(), u = null;
+    try { u = new URL(raw); } catch (err) {}
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) {
+      m.textContent = 'Enter the feed’s full address, starting with http:// or https://.'; $('addUrl').focus(); return;
+    }
+    var sec;
+    if ($('addCat').value === 'new') {
+      var title = $('addNew').value.trim();
+      if (!title) { m.textContent = 'Name the new category.'; $('addNew').focus(); return; }
+      var same = state.sections.filter(function(s){ return (s.title || '').toLowerCase() === title.toLowerCase(); });
+      sec = same[0] || newCategory(title);
+    } else {
+      sec = state.sections[Number($('addCat').value)];
+    }
+    if ((sec.feeds || []).some(function(f){ return f.url === raw; })) {
+      m.textContent = (sec.title || 'That category') + ' already has this feed.'; return;
+    }
+    var name = $('addName').value.trim() || u.hostname.replace(/^www\./, '');
+    var feed = {name:uniqueName(sec, name.slice(0, 80)), url:raw, max_age_hours:48, enabled:true};
+    (sec.feeds = sec.feeds || []).push(feed);
+    if (sec.enabled === false) sec.enabled = true;
+    state.custom = true;
+    $('addUrl').value = $('addName').value = $('addNew').value = '';
+    $('addCat').value = String(state.sections.indexOf(sec));
+    renderDesks(); feedSourceNote(); setDirty(true);
+    m.className = 'msg ok';
+    m.textContent = 'Added ' + feed.name + ' to ' + sec.title + '. Save to keep it.';
+    $('addUrl').focus();
+  });
+
+  /* ── back up & import (Advanced) ── */
+  function importMode(){ return $('impMerge').checked ? 'merge' : 'replace'; }
+  ['impReplace', 'impMerge'].forEach(function(id){
+    $(id).addEventListener('change', function(){
+      $('impReplace').parentNode.classList.toggle('on', importMode() === 'replace');
+      $('impMerge').parentNode.classList.toggle('on', importMode() === 'merge');
+    });
+  });
+  function importSays(cls, lines, list){
+    var m = $('importMsg'); m.className = 'msg' + (cls ? ' ' + cls : ''); m.innerHTML = '';
+    lines.forEach(function(t){ m.appendChild(el('p', {text:t})); });
+    if (list && list.length) m.appendChild(el('ul', {}, list.map(function(t){ return el('li', {text:t}); })));
+  }
+  function mergeSections(incoming){
+    var addedFeeds = 0, addedCats = 0;
+    incoming.forEach(function(sec){
+      var k = deskIndex(sec.id), mine = k >= 0 ? state.sections[k] : null;
+      if (!mine) state.sections.forEach(function(s){
+        if (!mine && (s.title || '').toLowerCase() === (sec.title || '').toLowerCase()) mine = s;
+      });
+      if (!mine) {
+        sec.id = uniqueId(sec.id || sec.title);
+        state.sections.push(sec); addedCats++; addedFeeds += sec.feeds.length;
+        return;
+      }
+      var have = urlsOf(mine.feeds);
+      sec.feeds.forEach(function(f){
+        if (have.indexOf(f.url) >= 0) return;
+        f.name = uniqueName(mine, f.name);
+        mine.feeds.push(f); addedFeeds++;
+      });
+    });
+    return {feeds:addedFeeds, categories:addedCats};
+  }
+  $('importBtn').addEventListener('click', function(){
+    var file = $('importFile').files && $('importFile').files[0];
+    if (!file) { importSays('', ['Choose a file first.']); return; }
+    if (file.size > 4 * 1024 * 1024) { importSays('', ['That file is larger than 4 MB.']); return; }
+    $('importBtn').disabled = true;
+    importSays('ok', ['Reading ' + file.name + '…']);
+    file.text().then(function(text){
+      return fetch('/api/settings/import', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/xml', 'X-Daily-Marrow':'1'}, body:text});
+    }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){ d._status = r.status; return d; });
+    }).then(function(d){
+      $('importBtn').disabled = false;
+      if (d._status === 401) { showLogin(false); return; }
+      if (!d.ok) { importSays('', ['Not imported.'], d.errors || [d.error || 'The server could not read that file.']); return; }
+      var dr = d.draft, said;
+      if (importMode() === 'replace') {
+        state.sections = dr.sections;
+        if ('fetch_ttl_seconds' in dr) $('ttl').value = Math.round(dr.fetch_ttl_seconds / 60);
+        if ('refresh_cooldown_seconds' in dr) $('cooldown').value = Math.round(dr.refresh_cooldown_seconds / 60);
+        if ('weather' in dr) { state.weather = dr.weather; if (dr.weather) state.wxUnit = dr.weather.unit; }
+        said = 'Loaded ' + d.summary.categories + ' categories and ' + d.summary.feeds + ' feeds from ' + file.name + '.';
+      } else {
+        var added = mergeSections(dr.sections);
+        said = added.feeds
+          ? 'Added ' + added.feeds + (added.feeds === 1 ? ' feed' : ' feeds') +
+            (added.categories ? ', including ' + added.categories + ' new ' + (added.categories === 1 ? 'category' : 'categories') : '') + '.'
+          : 'Every feed in ' + file.name + ' is already here.';
+      }
+      state.custom = true;
+      openCats = [];
+      renderDesks(); renderWeather(); feedSourceNote(); setDirty(true);
+      importSays('ok', [said].concat(d.notes || [], ['Nothing is saved until you press Save.']));
+      $('importFile').value = '';
+    }).catch(function(){
+      $('importBtn').disabled = false;
+      importSays('', ['The server did not answer.']);
+    });
+  });
+
   /* ── save ── */
   function setDirty(v){
     dirty = v;
     var s = $('saveStatus');
     s.textContent = v ? 'Unsaved changes.' : 'All changes saved.';
     s.classList.toggle('dirty', v);
+    $('backupDirty').hidden = !v;
   }
   window.addEventListener('beforeunload', function(e){ if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 

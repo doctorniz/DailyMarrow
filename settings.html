@@ -172,6 +172,9 @@ input.bad{border-color:var(--bad)}
 .chip input{margin:0;width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
 .chip.on{border-color:var(--ink);background:var(--bg-2);color:var(--ink)}
 
+/* ── diversions ── */
+.div-comic{max-width:22rem}
+
 /* ── weather ── */
 .wx-find{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-top:6px}
 .wx-find .f{flex:1 1 16rem;min-width:0}
@@ -342,6 +345,16 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
         </div>
       </fieldset>
       <p class="note">Forecasts come from <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a>. The server asks for them every 30 minutes, so readers&rsquo; browsers never contact it.</p>
+    </section>
+
+    <section class="block" aria-labelledby="hDiv">
+      <div class="sec-head"><h2 id="hDiv">Diversions</h2></div>
+      <p class="note">The comic, puzzles and features after the news on the front page. Untick any you do not want.</p>
+      <div class="picks div-picks">
+        <fieldset><legend>Show</legend><div class="chips" id="divPicks"></div></fieldset>
+        <label class="f div-comic"><span>Comic strip</span><select id="divComic"></select></label>
+      </div>
+      <p class="note" id="divComicNote"></p>
     </section>
 
     <section class="block" aria-labelledby="hSchedule">
@@ -541,8 +554,10 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       sections: JSON.parse(JSON.stringify(d.sections || [])),
       custom: !!d.custom_feeds,
       weather: d.weather ? JSON.parse(JSON.stringify(d.weather)) : null,
-      wxUnit: d.weather ? d.weather.unit : 'celsius'
+      wxUnit: d.weather ? d.weather.unit : 'celsius',
+      diversions: d.diversions ? JSON.parse(JSON.stringify(d.diversions)) : null
     };
+    if (d.diversions_options) divOptions = d.diversions_options;
     feedErrors = d.feed_errors || {};
     if (d.catalog) catalog = d.catalog;
     $('ttl').value = state.ttl;
@@ -556,6 +571,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     });
     renderDesks();
     renderWeather();
+    renderDiversions();
     setDirty(false);
     $('errors').hidden = true;
   }
@@ -807,6 +823,34 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
     });
   });
   $('wxOff').addEventListener('click', function(){ state.weather = null; renderWeather(); setDirty(true); });
+
+  /* ── diversions ── */
+  var divOptions = {pieces: [], comics: []};
+  var COMIC_NOTES = {
+    xkcd: 'xkcd by Randall Munroe, the latest strip (new ones on Mondays, Wednesdays and Fridays). CC BY-NC 2.5.',
+    sandra: 'Sandra and Woo, a girl and her raccoon. The strip is on a break, so each day brings one from its archive. CC BY-NC-ND 3.0.',
+    mft: 'Mini Fantasy Theater by David Revoy, from the Pepper&Carrot world. A new strip on Wednesdays, otherwise one from the archive. CC BY-SA 4.0.',
+    vintage: 'Classic newspaper strips from 1906 to 1927: Mutt and Jeff, Krazy Kat, Little Nemo and Gasoline Alley. Public domain, via Wikimedia Commons.',
+    rotate: 'xkcd, Sandra and Woo, Mini Fantasy Theater and the vintage strips in turn, one each day.'
+  };
+  function renderDiversions(){
+    var dv = state.diversions;
+    if (!dv) { $('hDiv').parentNode.parentNode.hidden = true; return; }
+    var box = $('divPicks'); box.innerHTML = '';
+    divOptions.pieces.forEach(function(p){
+      box.appendChild(chip(p[1], dv.show[p[0]] !== false, function(on){ dv.show[p[0]] = on; renderDiversions(); setDirty(true); }));
+    });
+    var sel = $('divComic');
+    if (!sel.options.length) {
+      divOptions.comics.forEach(function(c){ sel.appendChild(el('option', {value:c[0], text:c[1]})); });
+    }
+    sel.value = dv.comic;
+    sel.disabled = dv.show.comic === false;
+    $('divComicNote').textContent = COMIC_NOTES[dv.comic] || '';
+  }
+  $('divComic').addEventListener('change', function(){
+    state.diversions.comic = $('divComic').value; renderDiversions(); setDirty(true);
+  });
 
   /* ── tabs ── */
   var TABS = ['Basic', 'Advanced'];
@@ -1087,6 +1131,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
         if ('fetch_ttl_seconds' in dr) $('ttl').value = Math.round(dr.fetch_ttl_seconds / 60);
         if ('refresh_cooldown_seconds' in dr) $('cooldown').value = Math.round(dr.refresh_cooldown_seconds / 60);
         if ('weather' in dr) { state.weather = dr.weather; if (dr.weather) state.wxUnit = dr.weather.unit; }
+        if (dr.diversions) state.diversions = dr.diversions;
         said = 'Loaded ' + d.summary.categories + ' categories and ' + d.summary.feeds + ' feeds from ' + file.name + '.';
       } else {
         var added = mergeSections(dr.sections);
@@ -1097,7 +1142,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       }
       state.custom = true;
       openCats = [];
-      renderDesks(); renderWeather(); feedSourceNote(); setDirty(true);
+      renderDesks(); renderWeather(); renderDiversions(); feedSourceNote(); setDirty(true);
       importSays('ok', [said].concat(d.notes || [], ['Nothing is saved until you press Save.']));
       $('importFile').value = '';
     }).catch(function(){
@@ -1131,6 +1176,7 @@ footer{border-top:1px solid var(--rule);margin-top:40px;padding:28px 0 max(36px,
       refresh_cooldown_seconds: Math.round(Number($('cooldown').value) * 60),
       sections: restore ? null : state.sections,
       weather: state.weather,
+      diversions: state.diversions || undefined,
       refresh_now: !!reprint
     };
     $('saveBtn').disabled = $('saveRefreshBtn').disabled = true;

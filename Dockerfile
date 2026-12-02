@@ -10,7 +10,8 @@ RUN useradd --system --no-create-home --uid 10001 --user-group marrow
 # Front-end (served from /app) and server + fetcher scripts
 COPY index.html settings.html favicon.ico favicon.svg apple-touch-icon.png ./
 COPY fonts/ ./fonts/
-COPY news_server.py news_fetch.py ./
+COPY news_server.py news_fetch.py diversions.py ./
+COPY data/ ./data/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # NEWS_DIR holds the generated edition.json and the settings.json saved from

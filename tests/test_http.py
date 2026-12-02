@@ -109,8 +109,21 @@ class StaticFiles(ServerTest):
             scripts = re.findall(rb"<script>(.*?)</script>", data, re.S)
             self.assertTrue(scripts, name)
             for body in scripts:
+                # what a browser hashes: line endings turned into LF first
+                body = body.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
                 digest = base64.b64encode(hashlib.sha256(body).digest()).decode()
                 self.assertIn("'sha256-%s'" % digest, csp, name)
+
+    def test_csp_hash_ignores_windows_line_endings(self):
+        # Git for Windows checks files out with CRLF; browsers hash the LF form
+        import tempfile
+        from pathlib import Path
+        script = b"\n  var a = 1;\n  var b = 2;\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            lf, crlf = Path(tmp) / "lf.html", Path(tmp) / "crlf.html"
+            lf.write_bytes(b"<script>" + script + b"</script>")
+            crlf.write_bytes(b"<script>" + script.replace(b"\n", b"\r\n") + b"</script>")
+            self.assertEqual(s._csp_for(lf, lf.read_bytes()), s._csp_for(crlf, crlf.read_bytes()))
 
     def test_assets(self):
         r, _, _ = self.request("/fonts/Fraunces.woff2")

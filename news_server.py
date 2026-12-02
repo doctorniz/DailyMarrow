@@ -846,6 +846,7 @@ def _settings_view():
         "sections": saved if saved else _default_sections(),
         "custom_feeds": bool(saved),
         "catalog": _catalog(),
+        "weather": _weather_location(data),
         "feed_errors": errors,
         "edition_generated": generated,
         # the page formats this in the visitor's own time zone; the server's
@@ -859,6 +860,162 @@ def _settings_view():
             "NEWS_STATIC_DIR": str(STATIC_DIR), "NEWS_FETCHER": str(FETCHER),
         },
     }
+
+
+# ------------------------------------------------------------------ weather
+# A small forecast row under the dateline. The location is chosen in settings
+# (none by default, and then the row stays hidden). The server asks Open-Meteo
+# (free, no key, CC BY 4.0) at most every WEATHER_TTL seconds and shares the
+# answer with every visitor, so readers' addresses never reach a third party
+# and the page's CSP can stay connect-src 'self'.
+
+WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+WEATHER_TTL = 30 * 60          # fetch a fresh forecast this often
+WEATHER_STALE_MAX = 3 * 3600   # after a failed fetch, keep showing one this old
+WEATHER_RETRY = 5 * 60         # and wait this long before trying again
+WEATHER_DAYS = 5
+WEATHER_TIMEOUT = 8
+WEATHER_MAX_BYTES = 256 * 1024
+WEATHER_UNITS = ("celsius", "fahrenheit")
+_weather_lock = threading.Lock()
+_weather_cache = {"key": None, "data": None, "fetched": 0.0, "tried": 0.0}
+
+# WMO weather interpretation codes, as Open-Meteo reports them, in words
+_WMO = {
+    0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Fog", 48: "Fog",
+    51: "Drizzle", 53: "Drizzle", 55: "Drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
+    61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain",
+    71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+    80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers",
+    95: "Storms", 96: "Storms, hail", 99: "Storms, hail",
+}
+
+
+def _http_json(url, params):
+    """GET a JSON document from one of the fixed Open-Meteo hosts."""
+    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params),
+                                 headers={"User-Agent": "DailyMarrow/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=WEATHER_TIMEOUT) as r:
+        raw = r.read(WEATHER_MAX_BYTES + 1)
+    if len(raw) > WEATHER_MAX_BYTES:
+        raise ValueError("response too large")
+    return json.loads(raw.decode("utf-8"))
+
+
+def _weather_location(data=None):
+    """The saved location, or None when the weather row is off."""
+    loc = (data if data is not None else _read_settings()).get("weather")
+    return loc if isinstance(loc, dict) and loc.get("name") else None
+
+
+def _validate_weather(raw):
+    """Settings-page weather choice -> (value to save or None to clear, errors)."""
+    if raw is None:
+        return None, []
+    if not isinstance(raw, dict):
+        return None, ["Weather location is not valid."]
+    errors = []
+    name = raw.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 120:
+        errors.append("Weather location needs a name of up to 120 characters.")
+    lat = _num_in(raw.get("latitude"), -90, 90)
+    lon = _num_in(raw.get("longitude"), -180, 180)
+    if lat is None or lon is None:
+        errors.append("Weather location needs a valid latitude and longitude.")
+    unit = raw.get("unit", "celsius")
+    if unit not in WEATHER_UNITS:
+        errors.append("Temperature unit must be Celsius or Fahrenheit.")
+    if errors:
+        return None, errors
+    return {"name": name.strip(), "latitude": round(float(lat), 4),
+            "longitude": round(float(lon), 4), "unit": unit}, []
+
+
+def _shape_forecast(raw, loc):
+    """Open-Meteo's answer -> the small document the front page reads.
+    Raises ValueError when the answer is not what we asked for."""
+    daily = raw.get("daily") if isinstance(raw, dict) else None
+    if not isinstance(daily, dict):
+        raise ValueError("no daily forecast")
+    cols = [daily.get(k) for k in ("time", "weather_code", "temperature_2m_max",
+                                   "temperature_2m_min", "precipitation_probability_max")]
+    if not all(isinstance(c, list) for c in cols) or not cols[0]:
+        raise ValueError("daily forecast is incomplete")
+
+    def num(v):
+        return round(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    days = []
+    for date, code, hi, lo, rain in zip(*cols):
+        if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise ValueError("bad date in forecast")
+        days.append({"date": date, "sky": _WMO.get(code, ""), "hi": num(hi), "lo": num(lo),
+                     "rain": num(rain)})
+    now = raw.get("current") if isinstance(raw.get("current"), dict) else {}
+    return {
+        "enabled": True,
+        "place": loc["name"].split(",")[0].strip(),
+        "unit": "F" if loc["unit"] == "fahrenheit" else "C",
+        "now": {"temp": num(now.get("temperature_2m")), "sky": _WMO.get(now.get("weather_code"), "")},
+        "days": days[:WEATHER_DAYS],
+        "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "source": {"name": "Open-Meteo", "url": "https://open-meteo.com/"},
+    }
+
+
+def _fetch_forecast(loc):
+    raw = _http_json(WEATHER_URL, {
+        "latitude": loc["latitude"], "longitude": loc["longitude"],
+        "current": "temperature_2m,weather_code",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "temperature_unit": loc["unit"], "timezone": "auto", "forecast_days": WEATHER_DAYS,
+    })
+    return _shape_forecast(raw, loc)
+
+
+def _weather():
+    """The forecast for /weather.json: cached, refetched every WEATHER_TTL,
+    and a recent one kept through an Open-Meteo outage."""
+    loc = _weather_location()
+    if loc is None:
+        return {"enabled": False}
+    key = (loc["latitude"], loc["longitude"], loc["unit"], loc["name"])
+    with _weather_lock:
+        c = _weather_cache
+        now = time.time()
+        if c["key"] != key:
+            c.update(key=key, data=None, fetched=0.0, tried=0.0)
+        fresh = c["data"] is not None and now - c["fetched"] < WEATHER_TTL
+        if not fresh and now - c["tried"] >= WEATHER_RETRY:
+            c["tried"] = now
+            try:
+                c["data"] = _fetch_forecast(loc)
+                c["fetched"] = now
+            except Exception as exc:
+                sys.stderr.write("weather fetch failed: %s\n" % exc)
+        if c["data"] is not None and now - c["fetched"] < WEATHER_STALE_MAX:
+            return c["data"]
+        return {"enabled": True, "unavailable": True}
+
+
+def _geocode(query):
+    """Place search for the settings page: [{name, latitude, longitude}]."""
+    raw = _http_json(GEOCODE_URL, {"name": query, "count": 8, "language": "en", "format": "json"})
+    out = []
+    for r in (raw.get("results") or []) if isinstance(raw, dict) else []:
+        if not isinstance(r, dict):
+            continue
+        lat = _num_in(r.get("latitude"), -90, 90)
+        lon = _num_in(r.get("longitude"), -180, 180)
+        if lat is None or lon is None or not isinstance(r.get("name"), str):
+            continue
+        parts = [r.get("name"), r.get("admin1"), r.get("country")]
+        label = ", ".join(p for i, p in enumerate(parts)
+                          if isinstance(p, str) and p and p not in parts[:i])
+        out.append({"name": label[:120], "latitude": lat, "longitude": lon})
+    return out
 
 
 # ------------------------------------------------------------- admin access
@@ -1151,8 +1308,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status = dict(_refresh_state, edition=_edition_index()["generated"])
             self._send(json.dumps(status), "application/json")
             return
+        if path == "/weather.json":
+            self._send(json.dumps(_weather()), "application/json")
+            return
         if path == "/settings":
             self._file("settings.html")
+            return
+        if path == "/api/weather/search":
+            if not self._authed():
+                self._json({"ok": False, "error": "Please sign in again."}, 401)
+                return
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("q", [""])[0].strip()
+            if not 2 <= len(q) <= 80:
+                self._json({"ok": False, "error": "Type at least two letters of a place name."}, 400)
+                return
+            try:
+                self._json({"ok": True, "results": _geocode(q)})
+            except Exception as exc:
+                sys.stderr.write("place search failed: %s\n" % exc)
+                self._json({"ok": False, "error": "The place search is not answering. Try again shortly."}, 502)
             return
         if path == "/api/settings":
             if not self._authed():
@@ -1345,6 +1519,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if body.get("sections") is not None:
                 sections, sec_errors = _validate_sections(body.get("sections"))
                 errors += sec_errors
+            # absent: leave the weather location as it is; null: turn it off
+            weather, weather_errors = _validate_weather(body.get("weather"))
+            errors += weather_errors
             if errors:
                 self._json({"ok": False, "errors": errors}, 400)
                 return
@@ -1356,6 +1533,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     data.pop("sections", None)  # back to the built-in feed list
                 else:
                     data["sections"] = sections
+                if "weather" in body:
+                    if weather is None:
+                        data.pop("weather", None)
+                    else:
+                        data["weather"] = weather
                 data["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
                 _write_settings(data)
             started = False

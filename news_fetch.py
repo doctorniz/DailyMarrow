@@ -2,7 +2,7 @@
 """Daily Marrow -- daily news fetcher.
 
 Pulls RSS/Atom feeds (news, Reddit multireddits, YouTube channels, Substack),
-normalizes them, and writes $NEWS_DIR/edition.json (default ~/.hermes/news) for the news site.
+normalizes them, and writes $NEWS_DIR/edition.json (default ~/.daily-marrow) for the news site.
 Pure stdlib. No AI anywhere.
 """
 
@@ -21,7 +21,13 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-NEWS_DIR = Path(os.environ.get("NEWS_DIR", Path.home() / ".hermes" / "news"))
+def default_news_dir(home):
+    """~/.daily-marrow, or ~/.hermes/news where an older install already keeps its data."""
+    new, old = home / ".daily-marrow", home / ".hermes" / "news"
+    return old if old.is_dir() and not new.exists() else new
+
+
+NEWS_DIR = Path(os.environ.get("NEWS_DIR") or default_news_dir(Path.home()))
 OUT = NEWS_DIR / "edition.json"
 # Written by the settings page (/settings). When it holds a "sections" list,
 # that list replaces DEFAULT_SECTIONS below.

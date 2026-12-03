@@ -120,7 +120,7 @@ cd DailyMarrow
 python3 news_server.py
 ```
 
-The server listens on <http://localhost:5551> and writes editions to `~/.hermes/news/` unless you set `NEWS_DIR`. You can also print an edition without starting the server:
+The server listens on <http://localhost:5551> and writes editions to `~/.daily-marrow/` unless you set `NEWS_DIR`. You can also print an edition without starting the server:
 
 ```bash
 NEWS_DIR=./news python3 news_fetch.py
@@ -221,7 +221,7 @@ A few things are needed before the server starts, so they stay as environment va
 |---|---|---|
 | `NEWS_PORT` | `5551` | Port the server listens on. |
 | `NEWS_HOST` | `0.0.0.0` | Address the server binds to. |
-| `NEWS_DIR` | `/app/news` in Docker, `~/.hermes/news` otherwise | Where `edition.json` and `settings.json` are kept. |
+| `NEWS_DIR` | `/app/news` in Docker, `~/.daily-marrow` otherwise | Where `edition.json` and `settings.json` are kept. An existing `~/.hermes/news` from an older install is still used if `~/.daily-marrow` doesn't exist. |
 | `NEWS_STATIC_DIR` | The folder holding `news_server.py` if it contains `index.html`, else `NEWS_DIR` | Where `index.html`, `settings.html`, `fonts/` and the favicons are served from. |
 | `NEWS_FETCHER` | `news_fetch.py` next to `news_server.py` | Fetcher script that refreshes run. |
 | `NEWS_ADMIN_PASSWORD` | unset | Optional fixed admin password for the settings page. |

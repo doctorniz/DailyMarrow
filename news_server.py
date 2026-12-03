@@ -40,8 +40,17 @@ from pathlib import Path
 
 HOME = Path.home()
 APP_DIR = Path(__file__).resolve().parent
-# NEWS_DIR holds the generated edition.json (writable, may be a Docker volume)
-NEWS_DIR = Path(os.environ.get("NEWS_DIR", HOME / ".hermes" / "news")).resolve()
+# NEWS_DIR holds the generated edition.json (writable, may be a Docker volume).
+# Same default as news_fetch.py; it is also put in the environment so the
+# fetcher this server starts always writes to the same place.
+def default_news_dir(home):
+    """~/.daily-marrow, or ~/.hermes/news where an older install already keeps its data."""
+    new, old = home / ".daily-marrow", home / ".hermes" / "news"
+    return old if old.is_dir() and not new.exists() else new
+
+
+NEWS_DIR = Path(os.environ.get("NEWS_DIR") or default_news_dir(HOME)).resolve()
+os.environ["NEWS_DIR"] = str(NEWS_DIR)
 # STATIC_DIR holds index.html, fonts/ and favicons. Defaults to the folder this
 # script lives in when it has index.html (repo checkout / Docker image),
 # otherwise falls back to NEWS_DIR (older layout with everything in one dir).

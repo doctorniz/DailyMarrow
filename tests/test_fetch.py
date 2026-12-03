@@ -5,6 +5,7 @@ import gzip
 import io
 import json
 import unittest
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from unittest import mock
@@ -297,3 +298,27 @@ class Main(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DefaultNewsDir(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_fresh_install_uses_daily_marrow(self):
+        self.assertEqual(nf.default_news_dir(self.home), self.home / ".daily-marrow")
+        self.assertEqual(T.server.default_news_dir(self.home), self.home / ".daily-marrow")
+
+    def test_older_hermes_folder_is_kept(self):
+        (self.home / ".hermes" / "news").mkdir(parents=True)
+        self.assertEqual(nf.default_news_dir(self.home), self.home / ".hermes" / "news")
+        self.assertEqual(T.server.default_news_dir(self.home), self.home / ".hermes" / "news")
+
+    def test_new_folder_wins_once_it_exists(self):
+        (self.home / ".hermes" / "news").mkdir(parents=True)
+        (self.home / ".daily-marrow").mkdir()
+        self.assertEqual(nf.default_news_dir(self.home), self.home / ".daily-marrow")

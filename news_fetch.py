@@ -322,11 +322,27 @@ def fetch(url, timeout=25):
     return data
 
 
+# The end of a paragraph, heading, list item or line in a feed's HTML summary
+BLOCK_END_RE = re.compile(r"</(?:p|div|li|h[1-6]|blockquote|dd|dt|tr)\s*>|<br\s*/?>", re.I)
+# Text that already ends a sentence, allowing for closing quotes and brackets
+SENTENCE_END_RE = re.compile(r"[.!?…:;][\"'’”)\]]*$")
+
+
 def strip_html(text, limit=300):
     if not text:
         return ""
-    text = html.unescape(TAG_RE.sub(" ", text))
-    text = WS_RE.sub(" ", text).strip()
+    # Blocks are joined into one line of text. A standfirst sent as its own
+    # paragraph often has no full stop (the Guardian's never do), which would
+    # run it into the next sentence, so add one where it is missing.
+    parts = []
+    for block in BLOCK_END_RE.split(text):
+        block = WS_RE.sub(" ", html.unescape(TAG_RE.sub(" ", block))).strip()
+        if not block:
+            continue
+        if parts and not SENTENCE_END_RE.search(parts[-1]):
+            parts[-1] += "."
+        parts.append(block)
+    text = " ".join(parts)
     if len(text) > limit:
         text = text[:limit].rsplit(" ", 1)[0] + "\u2026"
     return text

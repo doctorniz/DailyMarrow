@@ -188,6 +188,27 @@ class Catalog(unittest.TestCase):
         self.assertEqual(view["catalog"]["sport_desk"]["id"], "sport")
 
 
+class StripHtml(unittest.TestCase):
+    def test_standfirst_without_full_stop_gets_one(self):
+        # The Guardian's feed: standfirst paragraph, no full stop, then the article
+        s = nf.strip_html("<p>Regulator acts as hundreds are launched in less than a year</p>"
+                          "<p>The days of “tropes” may be numbered.</p> <a href=\"x\">Continue reading...</a>")
+        self.assertEqual(s, "Regulator acts as hundreds are launched in less than a year. "
+                            "The days of “tropes” may be numbered. Continue reading...")
+
+    def test_existing_punctuation_is_kept(self):
+        self.assertEqual(nf.strip_html("<p>Done?</p><p>Yes.</p>"), "Done? Yes.")
+        self.assertEqual(nf.strip_html("<p>He said “no.”</p><p>Next</p>"), "He said “no.” Next")
+
+    def test_line_breaks_and_list_items_are_separated(self):
+        self.assertEqual(nf.strip_html("One<br>Two"), "One. Two")
+        self.assertEqual(nf.strip_html("<ul><li>One</li><li>Two</li></ul>"), "One. Two")
+
+    def test_inline_tags_do_not_add_full_stops(self):
+        self.assertEqual(nf.strip_html("A <b>bold</b> claim and <a href='x'>a link</a>"),
+                         "A bold claim and a link")
+
+
 class CleanSummary(unittest.TestCase):
     def test_too_short_is_dropped(self):
         self.assertEqual(nf.clean_summary("Short.", "Title"), "")

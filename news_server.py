@@ -53,6 +53,13 @@ FETCHER = Path(os.environ.get("NEWS_FETCHER", APP_DIR / "news_fetch.py")).resolv
 PORT = int(os.environ.get("NEWS_PORT", "5551"))
 HOST = os.environ.get("NEWS_HOST", "0.0.0.0")
 SETTINGS_PATH = NEWS_DIR / "settings.json"
+# Diversions keeps the comic and photo images it shows here
+DIVERSIONS_IMG = NEWS_DIR / "diversions" / "img"
+
+# diversions.py ships next to this script
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+import diversions  # noqa: E402
 
 
 def _parse_proxies(spec):
@@ -861,6 +868,11 @@ def _settings_view():
         "custom_feeds": bool(saved),
         "catalog": _catalog(),
         "weather": _weather_location(data),
+        "diversions": diversions.settings_from(data),
+        "diversions_options": {
+            "pieces": [[p, diversions.PIECE_NAMES[p]] for p in diversions.PIECES],
+            "comics": [[c, diversions.COMIC_NAMES[c]] for c in diversions.COMICS],
+        },
         "feed_errors": errors,
         "edition_generated": generated,
         # the page formats this in the visitor's own time zone; the server's
@@ -1057,6 +1069,7 @@ def _effective_settings(data):
         "refresh_cooldown_seconds": _setting("refresh_cooldown_seconds"),
         "sections": data.get("sections") or _default_sections(),
         "weather": _weather_location(data),
+        "diversions": diversions.settings_from(data),
     }
 
 
@@ -1075,6 +1088,9 @@ def _settings_xml(data):
         ET.SubElement(head, _dm("weather"), {
             "name": w["name"], "latitude": str(w["latitude"]),
             "longitude": str(w["longitude"]), "unit": w.get("unit", "celsius")})
+    dv = eff["diversions"]
+    ET.SubElement(head, _dm("diversions"), {
+        "comic": dv["comic"], "show": " ".join(p for p in diversions.PIECES if dv["show"][p])})
     body = ET.SubElement(root, "body")
     for sec in eff["sections"]:
         cat = ET.SubElement(body, "outline", {
@@ -1137,6 +1153,11 @@ def _parse_settings_xml(raw):
             draft["weather"] = {"name": w.get("name", ""), "unit": w.get("unit", "celsius"),
                                 "latitude": _xml_number(w.get("latitude")),
                                 "longitude": _xml_number(w.get("longitude"))}
+        dv = head.find(_dm("diversions"))
+        if dv is not None:
+            on = (dv.get("show") or "").split()
+            draft["diversions"] = {"comic": dv.get("comic", "xkcd"),
+                                   "show": {p: p in on for p in diversions.PIECES}}
 
     sections, by_key, ids = [], {}, set()
     skipped = 0
@@ -1226,6 +1247,10 @@ def _check_import(draft):
         w, w_errors = _validate_weather(draft["weather"])
         errors += w_errors
         out["weather"] = w
+    if "diversions" in draft:
+        dv, dv_errors = diversions.validate(draft["diversions"])
+        errors += dv_errors
+        out["diversions"] = dv
     return (None if errors else out), errors
 
 
@@ -1414,8 +1439,12 @@ def _csp_for(target, data):
     hit = _csp_cache.get(target)
     if hit and hit[0] == mtime:
         return hit[1]
+    # Browsers hash the script after turning CRLF and lone CR into LF (the
+    # HTML spec's input preprocessing), so a checkout with Windows line
+    # endings (Git for Windows' default) must be hashed the same way
     hashes = "".join(
-        " 'sha256-%s'" % base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode()
+        " 'sha256-%s'" % base64.b64encode(hashlib.sha256(
+            m.group(1).replace(b"\r\n", b"\n").replace(b"\r", b"\n")).digest()).decode()
         for m in _INLINE_SCRIPT.finditer(data))
     header = CSP_TEMPLATE % hashes
     _csp_cache[target] = (mtime, header)
@@ -1521,6 +1550,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/weather.json":
             self._send(json.dumps(_weather()), "application/json")
+            return
+        if path == "/diversions.json":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            day = diversions.pick_date(qs.get("date", [""])[0])
+            data = _read_settings()
+            out = diversions.build(day, diversions.settings_from(data), _weather_location(data), DIVERSIONS_IMG)
+            self._send(json.dumps(out), "application/json")
+            return
+        if path == "/diversions/words.json":
+            self._send(json.dumps({"words": diversions.valid_words()}), "application/json", cache=True)
+            return
+        if path.startswith("/diversions/img/"):
+            name = path[len("/diversions/img/"):]
+            if not diversions.IMG_RE.match(name):
+                self._send("Not found.\n", "text/plain", 404)
+                return
+            self._file(name, cache=True, base=DIVERSIONS_IMG)
             return
         if path == "/settings":
             self._file("settings.html")
@@ -1753,6 +1799,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # absent: leave the weather location as it is; null: turn it off
             weather, weather_errors = _validate_weather(body.get("weather"))
             errors += weather_errors
+            # absent: leave the Diversions choices as they are
+            div = None
+            if "diversions" in body:
+                div, div_errors = diversions.validate(body.get("diversions"))
+                errors += div_errors
             if errors:
                 self._json({"ok": False, "errors": errors}, 400)
                 return
@@ -1769,6 +1820,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         data.pop("weather", None)
                     else:
                         data["weather"] = weather
+                if div is not None:
+                    data["diversions"] = div
                 data["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
                 _write_settings(data)
             started = False

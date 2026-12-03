@@ -223,6 +223,98 @@ section{padding-top:clamp(34px,5vw,64px);scroll-margin-top:3.5rem}
 .wx-src:hover{color:var(--ink);text-decoration:underline}
 @media (max-width:640px){.wx-day:not(:first-child){display:none}.wx-src{margin-left:0}}
 
+/* ── Diversions: comic, puzzles and features after the news ── */
+:root{--dv-hit:#55783a;--dv-near:#b8912f;--dv-miss:#8d897f;--dv-paper:#fbfaf6;--dv-lit:#efe9d6;--dv-dark:#3b3833}
+:root[data-theme="dark"]{--dv-hit:#5f8a3f;--dv-near:#b08a2c;--dv-miss:#3d3a35;--dv-paper:#f1eee6;--dv-lit:#efe6c8;--dv-dark:#2b2723}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme]){--dv-hit:#5f8a3f;--dv-near:#b08a2c;--dv-miss:#3d3a35;--dv-paper:#f1eee6;--dv-lit:#efe6c8;--dv-dark:#2b2723}
+}
+.dv[hidden]{display:none}
+.dv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(30px,4vw,52px) clamp(24px,3.5vw,44px)}
+.dv-item{min-width:0;border-top:1px solid var(--rule);padding-top:1rem}
+.dv-wide{grid-column:1 / -1}
+.dv-h{font-family:var(--serif);font-weight:500;font-size:1.4rem;line-height:1.15;margin:0 0 .8rem;overflow-wrap:anywhere}
+.dv-credit{margin-top:.7rem;font:.78rem/1.5 var(--sans);color:var(--ink-2);overflow-wrap:anywhere}
+.dv-credit a{color:var(--ink-2)}
+.dv-credit a:hover{color:var(--ink)}
+.dv-note{font:italic .95rem/1.5 var(--serif);color:var(--ink-2)}
+.dv-off{color:var(--ink-2);font:italic .95rem/1.5 var(--serif)}
+@media (max-width:760px){.dv-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* comic: strips are drawn on white, so they sit on paper in both editions */
+.dv-strip{margin:0}
+.dv-strip a{display:block;background:var(--dv-paper);border:1px solid var(--rule);padding:clamp(8px,1.5vw,16px)}
+.dv-strip img{margin:0 auto;max-height:80vh;width:auto}
+.dv-strip figcaption{margin-top:.6rem;font:italic .95rem/1.5 var(--serif);color:var(--ink-2);max-width:var(--measure)}
+
+/* sudoku */
+.sdk{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));width:min(100%,26rem);aspect-ratio:1;
+  border:2px solid var(--ink);background:var(--bg-2);user-select:none;touch-action:manipulation}
+.sdk button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-width:0;
+  border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);cursor:pointer;
+  font:500 clamp(1rem,4.6vw,1.35rem)/1 var(--sans);color:var(--accent);font-variant-numeric:tabular-nums}
+.sdk button.g{color:var(--ink);font-weight:650}
+.sdk button:nth-child(9n){border-right:0}
+.sdk button:nth-child(3n):not(:nth-child(9n)){border-right:2px solid var(--ink)}
+.sdk button:nth-child(n+19):nth-child(-n+27),.sdk button:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid var(--ink)}
+.sdk button:nth-child(n+73){border-bottom:0}
+.sdk button.near{background:rgba(125,99,32,.07)}
+.sdk button.same{background:rgba(125,99,32,.16)}
+.sdk button.sel{background:rgba(218,165,32,.38)}
+.sdk button.bad{color:#b3261e;text-decoration:underline wavy #b3261e;text-underline-offset:.2em}
+.sdk button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px;border-radius:0}
+.pad{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;width:min(100%,26rem);margin-top:12px}
+.pad button,.dv-act button{font:500 1rem/1 var(--sans);color:var(--ink);background:var(--bg-2);border:1px solid var(--rule);
+  border-radius:8px;padding:.6rem 0;cursor:pointer;touch-action:manipulation}
+.pad button:hover,.dv-act button:hover{border-color:var(--ink)}
+.dv-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.dv-act button{padding:.5rem .9rem;font-size:.85rem}
+.dv-msg{font:italic .95rem/1.4 var(--serif);color:var(--ink-2);min-height:1.4em}
+.dv-msg.win{color:var(--accent)}
+
+/* five-letter word */
+.wg{width:min(100%,22rem);outline:none}
+.wg:focus-visible{outline:2px solid var(--ink);outline-offset:6px;border-radius:4px}
+.wg-board{display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:5px;width:min(100%,17rem)}
+.wg-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.wg-t{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--rule);
+  font:700 clamp(1.1rem,5vw,1.45rem)/1 var(--sans);text-transform:uppercase;color:var(--ink)}
+.wg-t.typed{border-color:var(--ink-2)}
+.wg-t.hit,.wg-t.near,.wg-t.miss,.wg-k.hit,.wg-k.near,.wg-k.miss{color:#fff;border-color:transparent}
+.wg-t.hit,.wg-k.hit{background:var(--dv-hit)}
+.wg-t.near,.wg-k.near{background:var(--dv-near)}
+.wg-t.miss,.wg-k.miss{background:var(--dv-miss)}
+.wg-row.shake{animation:wgshake .3s}
+@keyframes wgshake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.wg-keys{display:grid;gap:5px;margin-top:12px}
+.wg-kr{display:flex;gap:4px;justify-content:center}
+.wg-k{flex:1 1 0;min-width:0;height:2.9rem;border:0;border-radius:6px;background:var(--rule);color:var(--ink);
+  font:600 .85rem/1 var(--sans);text-transform:uppercase;cursor:pointer;touch-action:manipulation;padding:0}
+.wg-k.wide{flex:1.6 1 0;font-size:.7rem}
+
+/* on this day */
+.otd{list-style:none;margin:0;padding:0}
+.otd li{display:grid;grid-template-columns:3.4rem minmax(0,1fr);gap:.8rem;padding:.55rem 0;border-bottom:1px solid var(--rule)}
+.otd li:last-child{border-bottom:0}
+.otd .yr{font:600 1rem/1.5 var(--serif);color:var(--accent);font-variant-numeric:tabular-nums}
+.otd a,.otd span.tx{text-decoration:none;font:1rem/1.5 var(--serif);overflow-wrap:anywhere}
+.otd a:hover{text-decoration:underline}
+
+/* sky tonight */
+.sky{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.sky svg{flex:none;width:96px;height:96px}
+.sky .moon-dark{fill:var(--dv-dark);stroke:var(--ink-2);stroke-opacity:.45;stroke-width:1}
+.sky .moon-lit{fill:var(--dv-lit)}
+.sky dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem;flex:1 1 14rem;min-width:0}
+.sky dt{font:500 .72rem/1.9 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.sky dd{margin:0;font:1rem/1.5 var(--serif);font-variant-numeric:tabular-nums}
+.sky .phase{font:500 1.1rem/1.3 var(--serif);margin-bottom:.5rem;grid-column:1 / -1}
+
+/* picture of the day */
+.potd{margin:0}
+.potd img{width:100%;max-height:82vh;object-fit:contain;background:var(--bg-2)}
+.potd figcaption{margin-top:.7rem;font:italic 1rem/1.5 var(--serif);color:var(--ink-2);max-width:46rem}
+
 footer{border-top:1px solid var(--rule);margin-top:clamp(48px,7vw,88px);
   padding:40px 0 max(40px,env(safe-area-inset-bottom))}
 footer .fin{display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between;align-items:baseline;
@@ -300,6 +392,8 @@ html.reader-on{overflow:hidden}
   <nav class="cat-nav" id="chips"></nav>
 
   <main id="content"><div class="loading">Fetching today&rsquo;s edition&hellip;</div></main>
+
+  <section class="dv" id="diversions" aria-labelledby="dvTitle" hidden></section>
 
   <footer><div class="fin">
     <span id="place">Daily Marrow</span>
@@ -404,10 +498,14 @@ html.reader-on{overflow:hidden}
   }
 
   /* keeps the pinned nav's chip in step with the desk you are reading */
+  var trackFn = null;
   function trackActive(){
+    // called again when Diversions arrives, so drop the last listener first
+    if (trackFn) window.removeEventListener('scroll', trackFn);
+    trackFn = null;
     var links = {}, nav = document.getElementById('chips');
     [].forEach.call(nav.querySelectorAll('a'), function(a){ links[a.getAttribute('href').slice(1)] = a; });
-    var secs = [].slice.call(document.querySelectorAll('main section[id]'));
+    var secs = [].slice.call(document.querySelectorAll('main section[id], section#diversions:not([hidden])'));
     if (!secs.length) return;
     var raf = 0;
     function upd(){
@@ -421,7 +519,8 @@ html.reader-on{overflow:hidden}
       nav.classList.toggle('scrolled', window.scrollY > 10);
       if (links[cur]) links[cur].scrollIntoView({block:'nearest', inline:'nearest'});
     }
-    window.addEventListener('scroll', function(){ if (!raf) raf = requestAnimationFrame(upd); }, {passive:true});
+    trackFn = function(){ if (!raf) raf = requestAnimationFrame(upd); };
+    window.addEventListener('scroll', trackFn, {passive:true});
     upd();
   }
 
@@ -493,6 +592,8 @@ html.reader-on{overflow:hidden}
         + inner + '</section>';
     });
 
+    // Diversions may have arrived first: keep its chip at the end
+    if (dvBox && !dvBox.hidden) chips += '<a href="#diversions">Diversions</a>';
     document.getElementById('chips').innerHTML = chips;
     content.innerHTML = body;
     // the footer's Sport shortcut only when there is a sport desk to jump to
@@ -653,6 +754,321 @@ html.reader-on{overflow:hidden}
   loadWeather();
   setInterval(loadWeather, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', loadWeather);
+
+  /* ── Diversions: comic, sudoku, word game, on this day, sky, picture.
+        Asked for by the reader's own date, so puzzles turn over at their
+        midnight; progress is kept in this browser only. ── */
+  var dvBox = document.getElementById('diversions'), dvDate = '', dvData = null;
+  function localDate(){
+    var t = new Date();
+    function p(n){ return (n < 10 ? '0' : '') + n; }
+    return t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate());
+  }
+  function store(key, val){
+    try {
+      if (val === undefined) return JSON.parse(localStorage.getItem(key) || 'null');
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) { return null; }
+  }
+  function safeUrl(u){ return (typeof u === 'string' && /^https:\/\//.test(u)) ? u : ''; }
+  function link(u, text){
+    u = safeUrl(u);
+    return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text);
+  }
+  function credit(parts){ return '<p class="dv-credit">' + parts.filter(Boolean).join(' &middot; ') + '</p>'; }
+  function img(im, alt){
+    if (!im || !/^\/diversions\/img\/[0-9a-f]{40}\.(png|jpg|gif|webp)$/.test(im.src)) return '';
+    return '<img src="' + im.src + '" alt="' + esc(alt) + '"' +
+      (im.w && im.h ? ' width="' + (+im.w) + '" height="' + (+im.h) + '"' : '') + ' loading="lazy">';
+  }
+  function head(kicker, title){
+    return '<span class="eyebrow">' + esc(kicker) + '</span>' + (title ? '<h3 class="dv-h">' + esc(title) + '</h3>' : '');
+  }
+
+  function dvComic(c){
+    var cr = c.credit || {};
+    return head('Comic strip · ' + (c.source_name || ''), c.title) +
+      '<figure class="dv-strip"><a href="' + esc(safeUrl(c.link) || '#') + '" target="_blank" rel="noopener">' +
+      img(c.image, c.alt || (c.title + ', a comic strip')) + '</a>' +
+      (c.note ? '<figcaption>' + esc(c.note) + '</figcaption>' : '') + '</figure>' +
+      credit([cr.by ? 'By ' + esc(cr.by) : '', cr.licence ? link(cr.licence_url, cr.licence) : '',
+              link(cr.home, cr.home_name || 'Source')]);
+  }
+
+  function dvDay(o){
+    var h = head('On this day · ' + (o.date || ''), '') + '<ol class="otd">';
+    (o.events || []).forEach(function(e){
+      h += '<li><span class="yr">' + esc(String(e.year)) + '</span>' +
+        (safeUrl(e.url) ? '<a href="' + esc(e.url) + '" target="_blank" rel="noopener">' + esc(e.text) + '</a>'
+                        : '<span class="tx">' + esc(e.text) + '</span>') + '</li>';
+    });
+    var cr = o.credit || {};
+    return h + '</ol>' + credit(['From ' + link(cr.url, cr.name || 'Wikipedia'), link(cr.licence_url, cr.licence || '')]);
+  }
+
+  /* the moon as it looks tonight; the lit side flips south of the equator */
+  function moonSvg(m, south){
+    var r = 44, k = Math.max(0, Math.min(1, (m.lit || 0) / 100)), rx = (r * Math.abs(1 - 2 * k)).toFixed(2);
+    var lit = '';
+    if (k > 0.01) {
+      lit = k > 0.99 ? '<circle class="moon-lit" cx="48" cy="48" r="44"/>'
+        : '<path class="moon-lit" d="M48 4A44 44 0 0 1 48 92A' + rx + ' 44 0 0 ' + (k < 0.5 ? 0 : 1) + ' 48 4Z"' +
+          ((m.waxing === !south) ? '' : ' transform="matrix(-1 0 0 1 96 0)"') + '/>';
+    }
+    return '<svg viewBox="0 0 96 96" role="img" aria-label="' + esc(m.name + ', ' + m.lit + '% lit') + '">' +
+      '<circle class="moon-dark" cx="48" cy="48" r="44"/>' + lit + '</svg>';
+  }
+  function hm(ts){ return new Date(ts * 1000).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}); }
+  function dm(ts){ return new Date(ts * 1000).toLocaleDateString(undefined, {weekday:'short', day:'numeric', month:'short'}); }
+  function dvSky(s){
+    var m = s.moon || {}, rows = '<p class="phase">' + esc(m.name || '') + ' · ' + (+m.lit || 0) + '% lit</p>';
+    function row(k, v){ rows += '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>'; }
+    if (s.place) {
+      if (s.polar === 'day') row('Sun', 'Up all night');
+      else if (s.polar === 'night') row('Sun', 'Below the horizon all day');
+      if (s.sunset) row('Sunset', hm(s.sunset));
+      if (s.sunrise) row('Sunrise', hm(s.sunrise) + ' tomorrow');
+      if (s.daylight) row('Daylight', Math.floor(s.daylight / 60) + ' h ' + (s.daylight % 60) + ' min today');
+    }
+    var next = [['Full moon', m.next_full], ['New moon', m.next_new]].sort(function(a, b){ return a[1] - b[1]; });
+    next.forEach(function(n){ if (n[1]) row(n[0], dm(n[1])); });
+    return head('Sky tonight' + (s.place ? ' · ' + s.place : ''), '') +
+      '<div class="sky">' + moonSvg(m, !!s.south) + '<dl>' + rows + '</dl></div>' +
+      (s.place ? credit(['Times for ' + esc(s.place) + ', worked out here']) :
+                 '<p class="dv-note">Choose a place under Settings → Weather to see sunset and sunrise here.</p>');
+  }
+
+  function dvPicture(p){
+    return head('Picture of the day', '') +
+      '<figure class="potd"><a href="' + esc(safeUrl(p.link) || '#') + '" target="_blank" rel="noopener">' +
+      img(p.image, p.title || 'Picture of the day') + '</a>' +
+      (p.title ? '<figcaption>' + esc(p.title) + '</figcaption>' : '') + '</figure>' +
+      credit([p.by ? 'Photo: ' + esc(p.by) : '', p.licence ? link(p.licence_url, p.licence) : '',
+              link(p.link, 'Wikimedia Commons')]);
+  }
+
+  /* sudoku: tap a square then a number, or use the keyboard */
+  function dvSudoku(el, s){
+    var key = 'dm-sudoku-' + dvDate, given = s.puzzle, sol = s.solution;
+    var cur = (store(key) || {}).cells;
+    if (typeof cur !== 'string' || cur.length !== 81) cur = given;
+    cur = cur.split('');
+    var sel = given.indexOf('0'); if (sel < 0) sel = 0;
+    el.innerHTML = head('Sudoku · ' + s.level, '') +
+      '<div class="sdk" role="grid" aria-label="Sudoku, ' + esc(s.level) + '"></div>' +
+      '<div class="pad" aria-label="Numbers"></div>' +
+      '<div class="dv-act"><button type="button" data-a="check">Check</button><button type="button" data-a="clear">Start again</button>' +
+      '<span class="dv-msg" role="status"></span></div>';
+    var grid = el.querySelector('.sdk'), pad = el.querySelector('.pad'), msg = el.querySelector('.dv-msg');
+    var cells = [];
+    for (var i = 0; i < 81; i++) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'gridcell'); b.dataset.i = i;
+      if (given[i] !== '0') b.className = 'g';
+      grid.appendChild(b); cells.push(b);
+    }
+    for (var n = 1; n <= 10; n++) {
+      var p = document.createElement('button');
+      p.type = 'button'; p.dataset.n = n === 10 ? '0' : String(n);
+      p.textContent = n === 10 ? '⌫' : String(n);
+      p.setAttribute('aria-label', n === 10 ? 'Clear the square' : 'Put ' + n);
+      pad.appendChild(p);
+    }
+    function paint(){
+      var v = cur[sel];
+      cells.forEach(function(c, j){
+        var r = Math.floor(j / 9), col = j % 9, sr = Math.floor(sel / 9), sc = sel % 9;
+        var box = Math.floor(r / 3) * 3 + Math.floor(col / 3) === Math.floor(sr / 3) * 3 + Math.floor(sc / 3);
+        c.textContent = cur[j] === '0' ? '' : cur[j];
+        c.classList.toggle('sel', j === sel);
+        c.classList.toggle('near', j !== sel && (r === sr || col === sc || box));
+        c.classList.toggle('same', j !== sel && v !== '0' && cur[j] === v);
+        c.tabIndex = j === sel ? 0 : -1;
+        c.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (col + 1) + ', ' +
+          (cur[j] === '0' ? 'empty' : cur[j]) + (given[j] !== '0' ? ', given' : ''));
+      });
+    }
+    function done(){
+      if (cur.join('') === sol) { msg.textContent = 'Solved. Well done.'; msg.className = 'dv-msg win'; return true; }
+      return false;
+    }
+    function put(v){
+      if (given[sel] !== '0') return;
+      cur[sel] = v; cells[sel].classList.remove('bad');
+      msg.textContent = ''; msg.className = 'dv-msg';
+      store(key, {cells: cur.join('')});
+      paint();
+      if (cur.indexOf('0') < 0 && !done()) msg.textContent = 'Every square is full, but something is not right yet.';
+    }
+    function go(j, focus){ sel = Math.max(0, Math.min(80, j)); paint(); if (focus) cells[sel].focus(); }
+    grid.addEventListener('click', function(e){
+      var t = e.target.closest && e.target.closest('button'); if (t) go(+t.dataset.i, true);
+    });
+    grid.addEventListener('keydown', function(e){
+      var k = e.key, moves = {ArrowUp:-9, ArrowDown:9, ArrowLeft:-1, ArrowRight:1};
+      if (moves[k] !== undefined) {
+        var j = sel + moves[k];
+        if ((k === 'ArrowLeft' && sel % 9 === 0) || (k === 'ArrowRight' && sel % 9 === 8) || j < 0 || j > 80) j = sel;
+        go(j, true); e.preventDefault();
+      } else if (/^[1-9]$/.test(k)) { put(k); e.preventDefault(); }
+      else if (k === 'Backspace' || k === 'Delete' || k === '0') { put('0'); e.preventDefault(); }
+    });
+    pad.addEventListener('click', function(e){
+      var t = e.target.closest && e.target.closest('button'); if (t) put(t.dataset.n);
+    });
+    el.querySelector('[data-a="check"]').addEventListener('click', function(){
+      if (done()) return;
+      var wrong = 0;
+      cur.forEach(function(v, j){ var bad = v !== '0' && v !== sol[j]; cells[j].classList.toggle('bad', bad); if (bad) wrong++; });
+      msg.className = 'dv-msg';
+      msg.textContent = wrong ? wrong + (wrong === 1 ? ' square is' : ' squares are') + ' wrong, underlined in red.'
+                              : 'Nothing wrong so far.';
+    });
+    el.querySelector('[data-a="clear"]').addEventListener('click', function(){
+      cur = given.split(''); store(key, {cells: given});
+      cells.forEach(function(c){ c.classList.remove('bad'); });
+      msg.textContent = ''; msg.className = 'dv-msg'; paint();
+    });
+    paint(); done();
+  }
+
+  /* five-letter word: six tries; colours say right place, wrong place, not in it */
+  var WORDS = null;
+  function loadWords(){
+    if (WORDS) return;
+    WORDS = {};
+    fetch('/diversions/words.json').then(function(r){ return r.json(); }).then(function(d){
+      var set = {}; String(d.words || '').split(' ').forEach(function(w){ if (w) set[w] = 1; });
+      WORDS = set;
+    }).catch(function(){ WORDS = {}; });
+  }
+  function score(guess, word){
+    var out = ['miss', 'miss', 'miss', 'miss', 'miss'], left = {};
+    for (var i = 0; i < 5; i++) {
+      if (guess[i] === word[i]) out[i] = 'hit'; else left[word[i]] = (left[word[i]] || 0) + 1;
+    }
+    for (var j = 0; j < 5; j++) {
+      if (out[j] !== 'hit' && left[guess[j]]) { out[j] = 'near'; left[guess[j]]--; }
+    }
+    return out;
+  }
+  function dvWords(el, w){
+    var word = '';
+    try { word = atob(w.code).split('').reverse().join(''); } catch (e) {}
+    if (!/^[a-z]{5}$/.test(word)) { el.innerHTML = ''; return; }
+    loadWords();
+    var key = 'dm-words-' + dvDate, saved = store(key) || {};
+    var guesses = (saved.guesses || []).filter(function(g){ return /^[a-z]{5}$/.test(g); }).slice(0, 6), typing = '';
+    var rows = '', keys = ['qwertyuiop', 'asdfghjkl', '+zxcvbnm-'];
+    for (var r = 0; r < 6; r++) rows += '<div class="wg-row">' + new Array(6).join('<div class="wg-t"></div>') + '</div>';
+    el.innerHTML = head('Five-letter word · No. ' + (+w.no), '') +
+      '<div class="wg" tabindex="0" aria-label="Five-letter word game. Type a word and press Enter.">' +
+      '<div class="wg-board">' + rows + '</div><p class="dv-msg" role="status"></p><div class="wg-keys">' +
+      keys.map(function(line){
+        return '<div class="wg-kr">' + line.split('').map(function(c){
+          if (c === '+') return '<button type="button" tabindex="-1" class="wg-k wide" data-k="Enter">Enter</button>';
+          if (c === '-') return '<button type="button" tabindex="-1" class="wg-k wide" data-k="Backspace" aria-label="Delete">⌫</button>';
+          return '<button type="button" tabindex="-1" class="wg-k" data-k="' + c + '">' + c + '</button>';
+        }).join('') + '</div>';
+      }).join('') + '</div></div>';
+    var game = el.querySelector('.wg'), msg = el.querySelector('.dv-msg');
+    var rowEls = el.querySelectorAll('.wg-row');
+    function over(){ return guesses.length >= 6 || guesses[guesses.length - 1] === word; }
+    function paint(){
+      var best = {}, rank = {miss:1, near:2, hit:3};
+      for (var r = 0; r < 6; r++) {
+        var g = r < guesses.length ? guesses[r] : (r === guesses.length ? typing : '');
+        var sc = r < guesses.length ? score(g, word) : null;
+        var tiles = rowEls[r].children, label = [];
+        for (var i = 0; i < 5; i++) {
+          var ch = g[i] || '';
+          tiles[i].textContent = ch;
+          tiles[i].className = 'wg-t' + (sc ? ' ' + sc[i] : (ch ? ' typed' : ''));
+          if (sc && (!best[ch] || rank[sc[i]] > rank[best[ch]])) best[ch] = sc[i];
+          if (ch) label.push(ch.toUpperCase() + (sc ? (sc[i] === 'hit' ? ' right place' : sc[i] === 'near' ? ' wrong place' : ' not in the word') : ''));
+        }
+        rowEls[r].setAttribute('aria-label', label.length ? 'Row ' + (r + 1) + ': ' + label.join(', ') : 'Row ' + (r + 1) + ': empty');
+      }
+      [].forEach.call(el.querySelectorAll('.wg-k[data-k]'), function(b){
+        var k = b.dataset.k; b.className = 'wg-k' + (k.length > 1 ? ' wide' : '') + (best[k] ? ' ' + best[k] : '');
+      });
+      if (guesses[guesses.length - 1] === word) {
+        msg.textContent = 'Got it in ' + guesses.length + '. Back tomorrow for another.'; msg.className = 'dv-msg win';
+      } else if (guesses.length >= 6) {
+        msg.textContent = 'The word was ' + word.toUpperCase() + '.'; msg.className = 'dv-msg';
+      }
+    }
+    function say(t){ msg.textContent = t; msg.className = 'dv-msg'; }
+    function shake(){
+      var row = rowEls[guesses.length]; row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake');
+    }
+    function press(k){
+      if (over()) return;
+      if (k === 'Enter') {
+        if (typing.length < 5) { say('Five letters, please.'); shake(); return; }
+        if (WORDS && Object.keys(WORDS).length && !WORDS[typing]) { say('Not in the word list.'); shake(); return; }
+        guesses.push(typing); typing = ''; say('');
+        store(key, {guesses: guesses});
+      } else if (k === 'Backspace') {
+        typing = typing.slice(0, -1);
+      } else if (/^[a-z]$/.test(k) && typing.length < 5) {
+        typing += k;
+      }
+      paint();
+    }
+    game.addEventListener('keydown', function(e){
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (k === 'Enter' || k === 'Backspace' || /^[a-z]$/.test(k)) { e.preventDefault(); press(k); }
+    });
+    game.addEventListener('click', function(e){
+      var t = e.target.closest && e.target.closest('button[data-k]');
+      if (t) press(t.dataset.k);
+      game.focus({preventScroll:true});
+    });
+    paint();
+  }
+
+  function renderDiversions(d){
+    dvData = d;
+    var names = {comic:'Comic', sudoku:'Sudoku', words:'Word', onthisday:'On this day', sky:'Sky', picture:'Picture'};
+    if (!d || !d.enabled || !d.order || !d.order.length) { dvBox.hidden = true; dvBox.innerHTML = ''; addDvChip(false); return; }
+    var h = '<div class="sec-head"><h2 id="dvTitle">Diversions</h2><span class="count">' +
+      esc(d.order.map(function(p){ return names[p]; }).join(' · ')) + '</span></div><div class="dv-grid">';
+    d.order.forEach(function(p){
+      h += '<article class="dv-item' + (p === 'comic' || p === 'picture' ? ' dv-wide' : '') + '" id="dv-' + p + '"></article>';
+    });
+    dvBox.innerHTML = h + '</div>';
+    var fill = {comic: dvComic, onthisday: dvDay, sky: dvSky, picture: dvPicture};
+    d.order.forEach(function(p){
+      var el = document.getElementById('dv-' + p);
+      try {
+        if (p === 'sudoku') dvSudoku(el, d.sudoku);
+        else if (p === 'words') dvWords(el, d.words);
+        else el.innerHTML = fill[p](d[p]);
+      } catch (e) { el.remove(); }
+    });
+    dvBox.hidden = false;
+    addDvChip(true);
+  }
+  function addDvChip(on){
+    var nav = document.getElementById('chips'), a = nav.querySelector('a[href="#diversions"]');
+    if (on && !a) nav.insertAdjacentHTML('beforeend', '<a href="#diversions">Diversions</a>');
+    if (!on && a) a.remove();
+    trackActive();
+  }
+  function loadDiversions(){
+    if (document.hidden) return;
+    var today = localDate();
+    if (today === dvDate && dvData) return;   // only once a day
+    fetch('/diversions.json?date=' + today, {credentials:'include'})
+      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){ dvDate = today; renderDiversions(d); })
+      .catch(function(){});
+  }
+  loadDiversions();
+  document.addEventListener('visibilitychange', loadDiversions);
+  setInterval(loadDiversions, 15 * 60 * 1000);
 
   /* a tab left open notices when the server prints a newer edition */
   function checkForNew(){

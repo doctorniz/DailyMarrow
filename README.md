@@ -29,6 +29,7 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 - [Quick start](#quick-start)
 - [Settings page](#settings-page)
 - [Backups](#backups)
+- [Diversions](#diversions)
 - [Server options](#server-options)
 - [HTTP endpoints](#http-endpoints)
 - [How it works](#how-it-works)
@@ -42,6 +43,7 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 - **Sectioned edition.** World, Australia, United Kingdom, United States, Europe, Middle East, Asia, Tech, Entertainment, Health and Sport out of the box, with a sticky section bar that tracks where you are.
 - **Pick your countries and sports.** Tick boxes on the settings page add a desk for Canada, India, New Zealand, Ireland and more, and choose which of 14 sports (football, cricket, both rugby codes, AFL, tennis, F1, NBA, NFL and others) fill the Sport desk.
 - **Weather row.** Choose a town in settings and a forecast row sits under the date: the next five days on desktop, just today on a phone. Forecasts come from [Open-Meteo](https://open-meteo.com/) (free, no API key) through the server, which caches them for 30 minutes, so readers' browsers never contact a third party.
+- **Diversions.** After the news: a comic strip, a daily sudoku, a five-letter word game, "On this day", the sky tonight and Wikipedia's picture of the day. Each can be switched off, and the comic comes from your choice of four free sources. See [Diversions](#diversions).
 - **Fair mixing.** Stories are deduplicated across the whole edition and interleaved by source, so no single outlet dominates the top of a section.
 - **Built-in reader.** Click a story to read the extracted article text in a modal, with ads, navigation and paywall chrome stripped out, and a link back to the original.
 - **Fresh on its own.** Fetches on startup when the edition is missing or stale, and a **Refresh** button re-prints it on demand (rate limited, so it is safe to expose).
@@ -116,6 +118,7 @@ The page has two tabs.
 - **Categories.** Tick the categories that go in the edition and drag them into the order you want on the front page (the handle also moves with the arrow keys, Home and End). Open a category to tick which of its feeds are used. Switched-off categories and feeds stay in your list, ready to turn back on, but are not fetched.
 - **Countries and sports.** Tick a country to add a category for it, and tick the sports you follow to fill the Sport category. Ticking only adds or removes the built-in feeds for that choice, so you can still edit them under Advanced.
 - **Weather.** Search for a town or city, pick it, and choose Celsius or Fahrenheit. With no place chosen, the front page shows no weather row.
+- **Diversions.** Tick which pieces appear after the news, and choose the comic strip.
 - **Printing schedule.** How old the edition may get before it is re-printed automatically (checked on startup and once a minute; 0 turns this off), and the minimum gap between refreshes.
 - **Admin password.** Change it, which also signs out every other browser.
 
@@ -157,6 +160,33 @@ Importing a file shows it on the settings page without saving it, so you can loo
 
 OPML exported from other feed readers works too. Top-level folders become categories, feeds in deeper folders join their top-level folder, and feeds outside any folder go into an "Imported" category. Files over 4 MB, files that declare a DOCTYPE or entities, and entries that are not `http(s)` addresses are refused.
 
+## Diversions
+
+The last section of the front page. Everything in it is for the reader's own calendar day, so the puzzles turn over at their midnight, and every reader gets the same ones.
+
+| Piece | What it is | Where it comes from |
+|---|---|---|
+| **Comic strip** | One strip a day, from the source chosen in settings | See below |
+| **Sudoku** | One puzzle with a single solution, from Gentle on Monday to Fiendish on Sunday. Tap a square and a number, or use the keyboard; **Check** underlines mistakes | Made by `diversions.py` from the date |
+| **Five-letter word** | Six tries to find the day's word; tiles show letters in the right place, in the wrong place, or not in the word | Answers hand-picked (`data/words-answers.txt`); guesses checked against the public-domain [ENABLE](https://github.com/dolph/dictionary) list (`data/words-valid.txt`) |
+| **On this day** | Five events on today's date, spread across the centuries | [Wikipedia's selected anniversaries](https://en.wikipedia.org/wiki/Wikipedia:Selected_anniversaries), CC BY-SA 4.0 |
+| **Sky tonight** | Sunset, tomorrow's sunrise, the moon's phase (drawn the right way round for your hemisphere) and the next new and full moons | Worked out on the server for the weather location; moon only without one |
+| **Picture of the day** | Wikimedia Commons' featured picture, with its photographer and licence | [Wikipedia's featured feed](https://en.wikipedia.org/wiki/Wikipedia:Picture_of_the_day) |
+
+Comic sources:
+
+| Choice | Strip | Licence |
+|---|---|---|
+| **xkcd** (default) | The latest [xkcd](https://xkcd.com/) by Randall Munroe | [CC BY-NC 2.5](https://xkcd.com/license.html) |
+| **Sandra and Woo** | A girl and her pet raccoon. The strip is on a break, so each day brings one from its archive of over 1,000 | [CC BY-NC-ND 3.0](https://www.sandraandwoo.com/about/) |
+| **Mini Fantasy Theater** | David Revoy's gag strips from the [Pepper&Carrot](https://www.peppercarrot.com/) world: the new one on the day it comes out (Wednesdays) and the next, otherwise one from the archive | [CC BY-SA 4.0](https://www.peppercarrot.com/en/license/index.html) |
+| **Vintage funnies** | A hand-picked set of about 100 newspaper strips from 1906 to 1927 (*Mutt and Jeff*, *Krazy Kat*, *Little Nemo in Slumberland*, *Gasoline Alley*) | Public domain, via Wikimedia Commons; each strip's licence is checked again before it is shown |
+| **A different one each day** | The four above in turn | |
+
+Every strip and picture is shown whole, with its creator, licence and a link back. The non-commercial licences (xkcd, Sandra and Woo) suit a personal reader; if your copy ever makes money, choose Mini Fantasy Theater or the vintage strips.
+
+The server fetches these once a day and shares them between readers. Images are saved under `NEWS_DIR/diversions/img` and served from there, so readers' browsers only ever talk to your server; images nobody has needed for 21 days are deleted. If a source is down, that piece is left out and tried again five minutes later. Puzzle progress is kept in each reader's browser.
+
 ## Server options
 
 A few things are needed before the server starts, so they stay as environment variables (set in `docker-compose.yml`). The settings page shows their current values.
@@ -188,6 +218,9 @@ Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of 
 | `GET` | `/read?url=<link>` | Extracted article text for the reader modal. Only links that appear in the current edition are accepted. |
 | `POST` | `/refresh` | Starts a new fetch in the background. Returns `{"started": …, "running": …}`, plus `retry_in` while the cooldown is active. |
 | `GET` | `/refresh-status` | Whether a fetch is running, when the last one started, its exit code and the current edition's print time (open pages use it to offer a newer edition). |
+| `GET` | `/diversions.json?date=YYYY-MM-DD` | The day's Diversions, for the reader's own date (dates more than a day from the server's are ignored). `{"enabled": false}` when every piece is switched off. |
+| `GET` | `/diversions/words.json` | Every word the five-letter game accepts. |
+| `GET` | `/diversions/img/<name>` | A saved comic or picture. |
 | `GET` | `/weather.json` | The forecast for the place chosen in settings, cached for 30 minutes. `{"enabled": false}` when none is chosen; `"unavailable": true` when Open-Meteo has not answered for three hours. |
 | `GET` | `/settings` | The settings page. |
 | `GET`, `POST` | `/api/settings` | Read or save settings. Needs an admin sign-in. |
@@ -221,6 +254,8 @@ Nothing else is served, so the server source and `.git` folder are never exposed
 ├── settings.html         # the settings page
 ├── news_fetch.py         # feed fetcher, writes edition.json
 ├── news_server.py        # HTTP server, reader extractor, refresh endpoints
+├── diversions.py         # puzzles, comic, sky and picture for the Diversions section
+├── data/                 # word lists for the five-letter game
 ├── fonts/                # self-hosted web fonts
 ├── Dockerfile
 ├── docker-entrypoint.sh  # drops root and runs the server as an unprivileged user
@@ -234,7 +269,7 @@ Nothing else is served, so the server source and `.git` folder are never exposed
 
 ## Testing
 
-The `tests/` folder holds unit and HTTP tests for the fetcher, the settings validation, the reader's article extractor and its fetch guards, rate limits, admin sign-in and the server's request handling. They use only the standard library, run a real server on a random local port, and never touch the network (feeds and article fetches use saved samples in `tests/fixtures/`). Run them with:
+The `tests/` folder holds unit and HTTP tests for the fetcher, the settings validation, the Diversions puzzles, sky and sources, the reader's article extractor and its fetch guards, rate limits, admin sign-in and the server's request handling. They use only the standard library, run a real server on a random local port, and never touch the network (feeds and article fetches use saved samples in `tests/fixtures/`). Run them with:
 
 ```bash
 python -m unittest discover -s tests

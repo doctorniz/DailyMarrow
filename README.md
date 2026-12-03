@@ -11,12 +11,12 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 [![Docker Build Test](https://github.com/doctorniz/DailyMarrow/actions/workflows/docker-build.yml/badge.svg)](https://github.com/doctorniz/DailyMarrow/actions/workflows/docker-build.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-2ea44f)
-![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
+[![Docker Hub](https://img.shields.io/docker/pulls/doctorniz/daily-marrow?label=docker%20hub&logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/doctorniz/daily-marrow)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 <img src="docs/desktop-light.png" alt="Daily Marrow front page in light mode" width="100%">
 
-<sub>Rendered from a sample edition with placeholder headlines and images.</sub>
+<sub>A live edition, 3 December 2026. Headlines and photos belong to their publishers.</sub>
 
 </div>
 
@@ -69,22 +69,46 @@ Pure Python standard library on the back end, one HTML file on the front. No acc
 
 ### With Docker (recommended)
 
+The image is published to Docker Hub as [`doctorniz/daily-marrow`](https://hub.docker.com/r/doctorniz/daily-marrow) for `amd64` and `arm64` (so it also runs on a Raspberry Pi or an Apple Silicon Mac). All you need is the compose file:
+
 ```bash
-git clone https://github.com/doctorniz/DailyMarrow.git
-cd DailyMarrow
+mkdir daily-marrow && cd daily-marrow
+curl -fsSLO https://raw.githubusercontent.com/doctorniz/DailyMarrow/main/docker-compose.yml
 docker compose up -d
 ```
 
 Open <http://localhost:5551>. The first edition is fetched in the background on startup and usually lands within a minute; reload the page once it is ready.
 
-The compose file keeps `edition.json` and `settings.json` in a named volume (`news-data`), so rebuilding the image picks up front-end changes without losing the current edition or your settings. Then open <http://localhost:5551/settings> to choose your feeds (see [Settings page](#settings-page)).
+The compose file keeps `edition.json` and `settings.json` in a named volume (`news-data`), so updating the image never loses the current edition or your settings. Then open <http://localhost:5551/settings> to choose your feeds (see [Settings page](#settings-page)).
 
-To build and run the image by hand:
+To update to the latest version:
 
 ```bash
+docker compose pull && docker compose up -d
+```
+
+Or without compose:
+
+```bash
+docker run -d --name daily-marrow -p 5551:5551 -v news-data:/app/news doctorniz/daily-marrow:latest
+```
+
+| Tag | What it is |
+| --- | --- |
+| `latest` | The newest build of `main` (or the newest release) |
+| `1.2.3`, `1.2` | A tagged release (`v1.2.3` on GitHub) |
+| `sha-abc1234` | One particular commit on `main` |
+
+#### Building it yourself
+
+```bash
+git clone https://github.com/doctorniz/DailyMarrow.git
+cd DailyMarrow
 docker build -t daily-marrow .
 docker run -d --name daily-marrow -p 5551:5551 -v news-data:/app/news daily-marrow
 ```
+
+With compose, replace the `image:` line in `docker-compose.yml` with `build: .` and run `docker compose up -d --build`.
 
 ### Without Docker
 
@@ -163,6 +187,8 @@ OPML exported from other feed readers works too. Top-level folders become catego
 ## Diversions
 
 The last section of the front page. Everything in it is for the reader's own calendar day, so the puzzles turn over at their midnight, and every reader gets the same ones.
+
+<img src="docs/diversions.png" alt="The Diversions section: an xkcd strip, a sudoku, the five-letter word game, On this day and the sky tonight" width="100%">
 
 | Piece | What it is | Where it comes from |
 |---|---|---|
@@ -263,7 +289,7 @@ Nothing else is served, so the server source and `.git` folder are never exposed
 ├── tests/                # unit and HTTP tests (stdlib unittest, no network)
 ├── test-docker.sh        # smoke test of the Docker image (CI runs it too)
 ├── docs/                 # README screenshots
-├── .github/workflows/    # CI: unit tests, Docker build and smoke test
+├── .github/workflows/    # CI: unit tests, Docker build, smoke test, Docker Hub publish
 └── LICENSE
 ```
 

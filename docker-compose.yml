@@ -1,6 +1,9 @@
 services:
   daily-marrow:
-    build: .
+    # Published to Docker Hub from main (amd64 and arm64). `docker compose pull`
+    # then `docker compose up -d` updates it. To run your own changes instead,
+    # replace this line with `build: .` and use `docker compose up -d --build`.
+    image: doctorniz/daily-marrow:latest
     ports:
       - "5551:5551"
     volumes:

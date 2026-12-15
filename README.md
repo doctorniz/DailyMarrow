@@ -241,6 +241,7 @@ Until you save your own list, the fetcher uses `DEFAULT_SECTIONS` at the top of 
 |---|---|---|
 | `GET` | `/` | The front page. |
 | `GET` | `/edition.json` | The current edition: sections, stories and any feed errors. |
+| `GET` | `/feed.xml` | The current edition's stories as an RSS 2.0 feed, for any feed reader. The RSS icon at the top of the front page links to it. |
 | `GET` | `/read?url=<link>` | Extracted article text for the reader modal. Only links that appear in the current edition are accepted. |
 | `POST` | `/refresh` | Starts a new fetch in the background. Returns `{"started": …, "running": …}`, plus `retry_in` while the cooldown is active. |
 | `GET` | `/refresh-status` | Whether a fetch is running, when the last one started, its exit code and the current edition's print time (open pages use it to offer a newer edition). |

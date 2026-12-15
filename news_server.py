@@ -11,6 +11,7 @@ saved to NEWS_DIR/settings.json and take effect without a restart.
 """
 
 import base64
+import email.utils
 import hashlib
 import hmac
 import html.parser
@@ -36,6 +37,7 @@ import urllib.parse
 import urllib.request
 import zlib
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
 
 HOME = Path.home()
@@ -1127,6 +1129,54 @@ def _settings_xml(data):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n"
 
 
+def _rss_date(value):
+    """RFC 822 date for RSS from an ISO 8601 string; "" when it does not parse."""
+    if not value:
+        return ""
+    try:
+        d = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return ""
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return email.utils.format_datetime(d)
+
+
+def _rss_feed(ed, site):
+    """RSS 2.0 feed of the stories in an edition, so other readers can follow
+    the paper. `site` is this server's scheme://host, so the channel links
+    point back at it. Only http(s) story links are kept."""
+    root = ET.Element("rss", {"version": "2.0"})
+    ch = ET.SubElement(root, "channel")
+    ET.SubElement(ch, "title").text = "Daily Marrow"
+    ET.SubElement(ch, "link").text = site + "/"
+    ET.SubElement(ch, "description").text = "Today's stories from the Daily Marrow edition."
+    built = _rss_date(ed.get("generated", ""))
+    if built:
+        ET.SubElement(ch, "lastBuildDate").text = built
+    for sec in ed.get("sections") or []:
+        for it in sec.get("items") or []:
+            link = it.get("link") or ""
+            if not link.lower().startswith(("http://", "https://")):
+                continue
+            item = ET.SubElement(ch, "item")
+            ET.SubElement(item, "title").text = it.get("title") or link
+            ET.SubElement(item, "link").text = link
+            ET.SubElement(item, "guid", {"isPermaLink": "true"}).text = link
+            summary = it.get("summary") or ""
+            src = it.get("source") or ""
+            text = "%s: %s" % (src, summary) if src and summary else (summary or src)
+            if text:
+                ET.SubElement(item, "description").text = text
+            if sec.get("title"):
+                ET.SubElement(item, "category").text = sec["title"]
+            pub = _rss_date(it.get("published", ""))
+            if pub:
+                ET.SubElement(item, "pubDate").text = pub
+    ET.indent(root)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n"
+
+
 class _ImportError(ValueError):
     pass
 
@@ -1561,6 +1611,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/edition.json":
             self._file("edition.json", base=NEWS_DIR)
+            return
+        if path == "/feed.xml":
+            # the edition's stories as RSS; a missing edition gives an empty feed
+            try:
+                ed = json.loads((NEWS_DIR / "edition.json").read_text("utf-8"))
+            except (OSError, ValueError):
+                ed = {}
+            scheme = "https" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else "http"
+            site = "%s://%s" % (scheme, self.headers.get("Host") or "localhost")
+            self._send(_rss_feed(ed, site), "application/rss+xml; charset=utf-8")
             return
         if path == "/refresh-status":
             # "edition" lets an open front page notice that a newer one is out

@@ -295,6 +295,64 @@ class Main(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertIs(nf.load_sections(), nf.DEFAULT_SECTIONS)
 
+    @staticmethod
+    def _rss(*stories):
+        now = datetime.now(timezone.utc)
+        items = "".join(
+            "<item><title>%s</title><link>%s</link><pubDate>%s</pubDate>"
+            "<description>%s</description></item>"
+            % (title, link, format_datetime(now - timedelta(hours=hours)), title)
+            for title, link, hours in stories)
+        return ("<rss><channel>%s</channel></rss>" % items).encode("utf-8")
+
+    def test_story_cut_by_cap_is_not_marked_seen(self):
+        # "world" keeps one story (cap 1); "Older" is cut by that cap, so the
+        # later section that carries the same story must still get it
+        settings = {"sections": [
+            {"id": "world", "title": "World", "kind": "news", "cap": 1, "feeds": [
+                {"name": "Wire", "url": "https://wire.example/rss", "max_age_hours": 48}]},
+            {"id": "more", "title": "More", "kind": "news", "cap": 5, "feeds": [
+                {"name": "Mirror", "url": "https://mirror.example/rss", "max_age_hours": 48}]},
+        ]}
+        (T.NEWS_DIR / "settings.json").write_text(json.dumps(settings), "utf-8")
+        feeds = {
+            "https://wire.example/rss": self._rss(("Newer", "https://a.example/newer", 1),
+                                                  ("Older", "https://a.example/older", 2)),
+            "https://mirror.example/rss": self._rss(("Older", "https://a.example/older?utm_source=x", 2)),
+        }
+
+        with mock.patch.object(nf, "fetch", side_effect=lambda url, timeout=25: feeds[url]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(nf.main(), 0)
+        ed = json.loads((T.NEWS_DIR / "edition.json").read_text("utf-8"))
+        titles = {s["id"]: [i["title"] for i in s["items"]] for s in ed["sections"]}
+        self.assertEqual(titles, {"world": ["Newer"], "more": ["Older"]})
+
+    def test_no_stories_keeps_the_existing_edition(self):
+        T.write_edition({"generated": "2026-12-01T09:00:00+00:00", "sections": [
+            {"id": "world", "title": "World", "kind": "news", "items": [{"title": "Yesterday"}]}]})
+        before = (T.NEWS_DIR / "edition.json").read_text("utf-8")
+
+        def fake_fetch(url, timeout=25):
+            raise ValueError("HTTP Error 503: Service Unavailable")
+
+        out = io.StringIO()
+        with mock.patch.object(nf, "fetch", side_effect=fake_fetch), contextlib.redirect_stdout(out):
+            self.assertEqual(nf.main(), 1)
+        self.assertEqual((T.NEWS_DIR / "edition.json").read_text("utf-8"), before)
+        self.assertIn("HTTP Error 503", out.getvalue())
+
+    def test_no_stories_and_no_edition_writes_an_empty_one(self):
+        # nothing to keep: the page still gets a readable (empty) edition
+        def fake_fetch(url, timeout=25):
+            raise ValueError("HTTP Error 503: Service Unavailable")
+
+        with mock.patch.object(nf, "fetch", side_effect=fake_fetch), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(nf.main(), 1)
+        ed = json.loads((T.NEWS_DIR / "edition.json").read_text("utf-8"))
+        self.assertEqual(ed["sections"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

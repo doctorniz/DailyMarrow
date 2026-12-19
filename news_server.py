@@ -1838,7 +1838,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 code = str(body.get("setup_code", "")).strip().lower()
                 new = str(body.get("new_password", ""))
-                if not _setup_code["code"] or not hmac.compare_digest(code, _setup_code["code"]):
+                # compare bytes: compare_digest raises TypeError on non-ASCII str
+                if not _setup_code["code"] or not hmac.compare_digest(
+                        code.encode("utf-8"), _setup_code["code"].encode("utf-8")):
                     self._json({"ok": False, "error": "That setup code is not right. "
                                 "It is printed in the server log."}, 403)
                     return

@@ -592,13 +592,16 @@ def main():
     seen_global = set()
     for sec_id, title, kind, feeds, cap in SECTIONS:
         items = results.get(sec_id, [])
-        # dedupe within edition by link
+        # dedupe by link: within this section, and against stories an earlier
+        # section kept. Only stories that survive the cap below are recorded in
+        # seen_global, so a story cut here can still appear in a later section.
+        seen_local = set()
         uniq = []
         for it in items:
             key = dedupe_key(it["link"])
-            if key in seen_global:
+            if key in seen_global or key in seen_local:
                 continue
-            seen_global.add(key)
+            seen_local.add(key)
             uniq.append(it)
         uniq.sort(key=lambda x: x.get("ts", 0), reverse=True)
         # interleave sources so one outlet doesn't dominate the top
@@ -619,14 +622,17 @@ def main():
             # (standing user preference — collected for a future playlist,
             # deliberately not on the page)
             curated = {"title": title, "items": uniq[:cap]}
+            seen_global.update(dedupe_key(it["link"]) for it in curated["items"])
             continue
         if not uniq:
             continue
+        kept = uniq[:cap]
+        seen_global.update(dedupe_key(it["link"]) for it in kept)
         sections.append({
             "id": sec_id,
             "title": title,
             "kind": kind,
-            "items": uniq[:cap],
+            "items": kept,
         })
 
     errors_out = ["%s/%s: %s" % (s, src, e) for (s, src), e in sorted(errors.items())]
@@ -643,16 +649,26 @@ def main():
         "errors": errors_out,
         "feed_errors": feed_errors,
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    tmp = OUT.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(edition, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(OUT)
-    total = sum(len(s["items"]) for s in sections)
-    print("edition written: %d sections + %d curated, %d items, %d feed errors"
-          % (len(sections), len(curated["items"]), total, len(errors_out)))
+    total = sum(len(s["items"]) for s in sections) + len(curated["items"])
+    # Nothing collected (every feed failed or came back empty): keep the edition
+    # already on disk rather than replace the paper with a blank one. With no
+    # file yet there is nothing to keep, so an empty edition is written.
+    keep_old = total == 0 and OUT.exists()
+    if not keep_old:
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        tmp = OUT.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(edition, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(OUT)
+    if keep_old:
+        print("no stories collected: kept the edition already on disk")
+    else:
+        print("edition written: %d sections + %d curated, %d items, %d feed errors"
+              % (len(sections), len(curated["items"]), total, len(errors_out)))
     for e in errors_out:
         print("  !", e)
-    return 0
+    # non-zero tells the server's refresh status (and its automatic retry) that
+    # this run did not produce stories
+    return 1 if total == 0 else 0
 
 
 if __name__ == "__main__":

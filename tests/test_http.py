@@ -242,6 +242,16 @@ class Admin(ServerTest):
                                {"setup_code": s._setup_code["code"], "new_password": "short"}, H)
         self.assertEqual(r.status, 400)
 
+    def test_setup_code_with_non_ascii_is_a_plain_refusal(self):
+        with mock.patch("builtins.print"):
+            s._ensure_setup_code()
+        # a pasted smart quote used to raise inside compare_digest and drop the connection
+        r, _, payload = self.request("/api/settings/login", "POST", {
+            "setup_code": "“" + s._setup_code["code"] + "”",
+            "new_password": "long enough"}, H)
+        self.assertEqual((r.status, payload["ok"]), (403, False))
+        self.assertTrue(s._setup_code["code"])
+
     def test_setup_then_sign_in(self):
         self.setup_password()
         saved = json.loads((T.NEWS_DIR / "settings.json").read_text("utf-8"))
